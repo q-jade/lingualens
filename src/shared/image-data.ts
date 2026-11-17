@@ -24,6 +24,61 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Bytes read to identify a container — WebP's VP8X payload starts at 12. */
+const SNIFF_BYTES = 40;
+
+/**
+ * Identify an image container from its magic bytes, returning a normalized
+ * MIME type or null when the signature is unknown.
+ *
+ * The bytes decide, not `blob.type`: servers routinely serve images as
+ * `application/octet-stream` or with an empty type, and `res.blob()` copies
+ * whatever the server claimed. WebP lives in a RIFF container (`RIFF` …
+ * `WEBP`), so checking the second tag keeps WAV (`RIFF` … `WAVE`) out.
+ */
+async function sniffImageMime(blob: Blob): Promise<string | null> {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer());
+  } catch {
+    return null;
+  }
+  if (bytes.length < 12) return null;
+  const tag = (offset: number, length: number): string =>
+    String.fromCharCode(...bytes.subarray(offset, offset + length));
+
+  if (bytes[0] === 0x89 && tag(1, 3) === 'PNG') return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (tag(0, 4) === 'GIF8') return 'image/gif';
+  if (tag(0, 2) === 'BM') return 'image/bmp';
+  if (tag(0, 4) === 'RIFF' && tag(8, 4) === 'WEBP') return 'image/webp';
+  // ISO-BMFF: an `ftyp` box at offset 4, the brand id at offset 8.
+  if (tag(4, 4) === 'ftyp' && (tag(8, 4) === 'avif' || tag(8, 4) === 'avis')) {
+    return 'image/avif';
+  }
+  return null;
+}
+
+/**
+ * Encode format for a downscaled image. Chromium's `convertToBlob` encodes
+ * only PNG, JPEG and WebP — any other `type` silently falls back to PNG — so
+ * the three formats it can preserve are kept and everything else (GIF, BMP,
+ * AVIF, …) becomes PNG, which is lossless and keeps alpha.
+ *
+ * Keeping WebP matters: the previous PNG-or-JPEG choice re-encoded a
+ * transparent WebP (or GIF/BMP) as JPEG, painting the transparent areas
+ * opaque. Note the canvas holds only the first frame of an animated image,
+ * which is all a vision model reads anyway.
+ */
+async function downscaleTargetMime(blob: Blob): Promise<string> {
+  const mime = (await sniffImageMime(blob)) ?? blob.type;
+  return mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp'
+    ? mime
+    : 'image/png';
+}
+
 /**
  * Downscale an image blob so its longest edge is at most 1568 px. Vision
  * models resize to ~1568 px on the long edge internally anyway, so this
@@ -31,6 +86,10 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
  * cost) dramatically for large screenshots. Returns the original blob
  * when it is already small enough or cannot be decoded here (e.g. SVG) —
  * the caller then sends it as-is.
+ *
+ * Downscaling re-encodes, so the output format follows `downscaleTargetMime`
+ * rather than the source: PNG, JPEG and WebP are preserved, other formats
+ * become PNG.
  */
 export async function downscaleImageBlob(blob: Blob): Promise<Blob> {
   let bitmap: ImageBitmap;
@@ -50,9 +109,7 @@ export async function downscaleImageBlob(blob: Blob): Promise<Blob> {
     const ctx = canvas.getContext('2d');
     if (!ctx) return blob;
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    // PNG preserves alpha (transparent screenshots); JPEG is far leaner
-    // for everything else.
-    const type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const type = await downscaleTargetMime(blob);
     return await canvas.convertToBlob({ type, quality: 0.9 });
   } catch {
     return blob;
