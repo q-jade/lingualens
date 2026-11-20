@@ -673,6 +673,24 @@ export function App() {
                                 </div>
                               </label>
                             )}
+                            {/* Only meaningful while images are enabled — the
+                                provider is skipped for image requests otherwise. */}
+                            {isLlmProvider(provider.type) && provider.supportsImage !== false && (
+                              <label className="flex items-start gap-3 cursor-pointer p-2 rounded-lg hover:bg-gray-50 transition-colors">
+                                <input
+                                  type="checkbox"
+                                  checked={provider.imageFormatCompat === true}
+                                  onChange={(e) => updateProvider(provider.id, { imageFormatCompat: e.target.checked })}
+                                  className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-500 focus:ring-blue-500/40"
+                                />
+                                <div>
+                                  <span className="text-sm font-medium text-gray-700">{t('options.imageFormatCompat')}</span>
+                                  <p className="ll-hint mt-0.5">
+                                    {t('options.imageFormatCompatDesc')}
+                                  </p>
+                                </div>
+                              </label>
+                            )}
                             {provider.type === 'ollama' && (
                               <p className="text-xs text-amber-600 bg-amber-50 px-3 py-2 rounded-lg">
                                 {t('options.ollamaCorsWarning')} <code className="bg-amber-100 px-1 rounded">OLLAMA_ORIGINS="chrome-extension://*" ollama serve</code>

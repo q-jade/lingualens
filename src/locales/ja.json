@@ -80,6 +80,8 @@
     "disableThinkingDesc": "モデルの推論をスキップして翻訳を高速化",
     "supportsImage": "画像対応",
     "supportsImageDesc": "プロバイダーが画像を受け付ける（ビジョンモデルが必要）。テキスト専用モデルではオフにしてください。",
+    "imageFormatCompat": "画像形式を変換",
+    "imageFormatCompatDesc": "画像を PNG または JPEG で送信します。バックエンドが WebP などの一部の画像形式をデコードできない場合に使用します。可逆圧縮または透明を含む画像は PNG、それ以外は JPEG になります。",
     "ollamaCorsWarning": "Ollama はブラウザ拡張機能に CORS 設定が必要です。以下のコマンドで Ollama を起動してください：",
     "verifyConfig": "設定を検証",
     "verifying": "検証中…",

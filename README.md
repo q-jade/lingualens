@@ -164,6 +164,7 @@ If shortcuts do nothing, open your browser’s extension shortcut settings and a
 - **Page translation** — **Quality** vs **Speed** chunking strategy.
 - **Disable thinking** (LLM providers) — Reduces reasoning output for faster translation (on by default for Ollama/LM Studio).
 - **Image support** (LLM providers) — The provider accepts images for image translation (on by default; turn off for text-only models). Requires a vision-capable model.
+- **Convert image formats** (LLM providers with image support) — Sends images as PNG or JPEG instead of their original format. Turn it on when the backend cannot decode formats such as WebP; lossless or transparent images become PNG, the rest JPEG. Off by default.
 - **Translation cache** — Shows the cached entry count and storage used. **Clear Cache** (confirmed) removes every entry so the same text can be requested from the provider again.
 
 API keys and settings are stored in **`browser.storage.local`** on your device only; they are not sent to LinguaLens servers (there are none).
@@ -206,6 +207,7 @@ LinguaLens does not run its own translation servers; text is sent only to provid
 - PDF viewer support depends on the browser: Chrome 141+ translates selections in-page via the floating panel; Edge's built-in PDF viewer routes them to the side panel. Firefox's PDF viewer does not expose selections to extensions.
 - Very large pages may take time and many API calls when using full-page translation.
 - Image translation needs a vision-capable model; text-only models return an error. Images over 20 MB are rejected; other images may be downscaled to a 1568 px long edge before being sent to the provider as base64. Page-scoped `blob:` URLs and images behind hotlink protection may fail to load.
+- Some backends cannot decode WebP. LM Studio needs `ffmpeg` and `ffprobe` on its `PATH` for that; alternatively turn on **Convert image formats** for the provider.
 - Firefox build uses Manifest V2; feature parity with Chrome is not guaranteed (no side panel).
 - Side panel requires Chromium 114+.
 

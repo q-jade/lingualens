@@ -104,6 +104,13 @@ export interface ProviderConfig {
   disableThinking?: boolean;
   /** LLM providers only. Default true — the provider accepts images (vision model). */
   supportsImage?: boolean;
+  /**
+   * LLM providers only, and only meaningful while `supportsImage` is on.
+   * Default false — images are sent in their original format. When true, an
+   * image that is not PNG or JPEG is re-encoded before it is sent, for
+   * backends that cannot decode other formats (WebP in particular).
+   */
+  imageFormatCompat?: boolean;
 }
 
 export type ChunkingMode = 'quality' | 'speed';

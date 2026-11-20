@@ -80,6 +80,8 @@
     "disableThinkingDesc": "Modellüberlegung überspringen für schnellere Übersetzung",
     "supportsImage": "Bildunterstützung",
     "supportsImageDesc": "Der Provider akzeptiert Bilder (Vision-Modell erforderlich). Deaktivieren für rein textbasierte Modelle.",
+    "imageFormatCompat": "Bildformate umwandeln",
+    "imageFormatCompatDesc": "Bilder als PNG oder JPEG senden. Nötig, wenn das Backend bestimmte Bildformate wie WebP nicht dekodieren kann. Verlustfreie oder transparente Bilder werden PNG, alle anderen JPEG.",
     "ollamaCorsWarning": "Ollama benötigt eine CORS-Konfiguration für Browser-Erweiterungen. Starten Sie Ollama mit:",
     "verifyConfig": "Konfiguration prüfen",
     "verifying": "Wird geprüft…",

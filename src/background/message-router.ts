@@ -5,6 +5,7 @@ import type { PromptOverrides, TranslateCallOptions } from '../providers/base';
 import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, DEFAULT_IMAGE_TRANSLATION_PROMPT } from '../shared/constants';
 import { isLlmProvider } from '../providers/thinking';
 import { isStreamCapabilityRejection } from '../providers/stream-capability';
+import { transcodeImageDataUrl } from '../shared/image-data';
 import { streamHealth } from './stream-health';
 import type { Browser } from '@wxt-dev/browser';
 
@@ -216,6 +217,28 @@ function imageStreamHealthKey(providerId: string): string {
 }
 
 /**
+ * Apply the provider's image-format compatibility option to a request.
+ *
+ * The conversion lives here, at dispatch, rather than where the pixels are
+ * captured: entry points resolve image data before any provider is chosen
+ * (the content script asks for it, the side panel loads files itself), so
+ * converting there would force every provider onto PNG/JPEG. Only providers
+ * that opted in pay for it, and the cache key is unaffected — it is derived
+ * from the image URL, not its bytes.
+ *
+ * `supportsImage` needs no check here: both callers iterate
+ * `buildImageProviderChain`, which already drops providers with image support
+ * turned off. The option is therefore inert for them, as its type documents.
+ */
+async function withCompatibleImage(
+  request: TranslateImageRequest,
+  providerConfig: ProviderConfig,
+): Promise<TranslateImageRequest> {
+  if (!providerConfig.imageFormatCompat || !request.image) return request;
+  return { ...request, image: await transcodeImageDataUrl(request.image) };
+}
+
+/**
  * Image translation (one-shot): only vision-capable LLM providers participate.
  * The prompt is the built-in image template — promptTemplate / additionalPrompt
  * settings never apply. Kept deliberately: the streaming port uses this path as
@@ -248,7 +271,10 @@ export async function handleTranslateImage(
       if (!provider.translateImage) continue;
 
       const prompt = provider.buildImagePrompt(request);
-      const result = await provider.translateImage(request, prompt);
+      const result = await provider.translateImage(
+        await withCompatibleImage(request, providerConfig),
+        prompt,
+      );
 
       await setCache(
         cacheKey, request.sourceLang, request.targetLang, providerConfig.id, result, IMAGE_CACHE_PROMPT_TAG,
@@ -539,13 +565,16 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
         const provider = providerManager.getProvider(providerConfig);
         const healthKey = imageStreamHealthKey(providerConfig.id);
         const prompt = provider.buildImagePrompt(request);
+        // Converted once per provider: the streaming attempt and its
+        // non-stream fallback must send the same bytes.
+        const providerRequest = await withCompatibleImage(request, providerConfig);
 
         // 2. Streaming attempt with per-chunk forwarding.
         if (provider.translateImageStream && streamHealth.shouldTryStream(healthKey)) {
           let delivered = false;
           let full = '';
           try {
-            for await (const delta of provider.translateImageStream(request, prompt, options)) {
+            for await (const delta of provider.translateImageStream(providerRequest, prompt, options)) {
               // Forward every non-empty delta verbatim: whitespace-only deltas
               // are real content (paragraph breaks often arrive as "\n").
               if (delta) {
@@ -590,7 +619,7 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
         // `translateImage` simply move on to the next one.
         if (!provider.translateImage) continue;
         try {
-          const result = await provider.translateImage(request, prompt, options);
+          const result = await provider.translateImage(providerRequest, prompt, options);
           await setCache(
             cacheKey, request.sourceLang, request.targetLang, providerConfig.id, result, IMAGE_CACHE_PROMPT_TAG,
           );

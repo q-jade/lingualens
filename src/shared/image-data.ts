@@ -36,13 +36,7 @@ const SNIFF_BYTES = 40;
  * whatever the server claimed. WebP lives in a RIFF container (`RIFF` …
  * `WEBP`), so checking the second tag keeps WAV (`RIFF` … `WAVE`) out.
  */
-async function sniffImageMime(blob: Blob): Promise<string | null> {
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer());
-  } catch {
-    return null;
-  }
+function sniffImageMimeFromBytes(bytes: Uint8Array): string | null {
   if (bytes.length < 12) return null;
   const tag = (offset: number, length: number): string =>
     String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -59,6 +53,46 @@ async function sniffImageMime(blob: Blob): Promise<string | null> {
     return 'image/avif';
   }
   return null;
+}
+
+/** First `SNIFF_BYTES` bytes of a blob, or null when they cannot be read. */
+async function headBytes(blob: Blob): Promise<Uint8Array | null> {
+  try {
+    return new Uint8Array(await blob.slice(0, SNIFF_BYTES).arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+async function sniffImageMime(blob: Blob): Promise<string | null> {
+  const bytes = await headBytes(blob);
+  return bytes ? sniffImageMimeFromBytes(bytes) : null;
+}
+
+/**
+ * Whether a container stores pixels without lossy compression. Used to pick
+ * PNG over JPEG: re-encoding a lossless source as JPEG would throw away
+ * detail the source still had (screenshots and diagrams suffer most).
+ *
+ * WebP needs a second look — it is a RIFF container whose chunks name the
+ * codec: `VP8L` is lossless, `VP8 ` is lossy, and `VP8X` is an extended
+ * container that only carries flags, with the real bitstream in the chunk
+ * that follows. `SNIFF_BYTES` covers exactly the two chunk headers that can
+ * appear there (12 and 30), so a `VP8X` whose next chunk is `ALPH` cannot be
+ * classified here — it is reported as lossy, and the alpha scan in
+ * `transcodeImageDataUrl` still picks PNG for it.
+ */
+function isLosslessSource(bytes: Uint8Array): boolean {
+  const mime = sniffImageMimeFromBytes(bytes);
+  if (mime === 'image/png' || mime === 'image/gif' || mime === 'image/bmp') {
+    return true;
+  }
+  if (mime !== 'image/webp') return false;
+  const fourcc = (offset: number): string =>
+    String.fromCharCode(...bytes.subarray(offset, offset + 4));
+  // A VP8X payload is 10 bytes, so its bitstream chunk header lands at 30.
+  return fourcc(12) === 'VP8L' ||
+    (fourcc(12) === 'VP8X' && fourcc(30) === 'VP8L');
 }
 
 /**
@@ -137,4 +171,81 @@ export async function fetchImageAsDataUrl(url: string): Promise<string> {
   if (blob.size > MAX_IMAGE_BYTES) throw new Error('IMAGE_TOO_LARGE');
   const scaled = await downscaleImageBlob(blob);
   return blobToDataUrl(scaled);
+}
+
+/** MIME types every vision endpoint accepts; anything else may be rejected. */
+const UNIVERSAL_IMAGE_MIMES = new Set(['image/png', 'image/jpeg']);
+
+/** True when a data URL already carries a format every backend can decode. */
+function isUniversalDataUrl(dataUrl: string): boolean {
+  const match = /^data:([^;,]+)/i.exec(dataUrl);
+  return match !== null && UNIVERSAL_IMAGE_MIMES.has(match[1].toLowerCase());
+}
+
+/**
+ * Whether any pixel is not fully opaque. Only formats that can carry alpha
+ * need this scan, and it is skipped entirely for lossless sources (PNG is
+ * already the answer there).
+ */
+function hasTransparency(
+  ctx: OffscreenCanvasRenderingContext2D,
+  width: number,
+  height: number,
+): boolean {
+  const { data } = ctx.getImageData(0, 0, width, height);
+  // Alpha is the 4th byte of each pixel; a 32-bit view reads it with one shift
+  // instead of a per-byte loop. The shift is unsigned on purpose: `& 0xff000000`
+  // yields a SIGNED int32 (-16777216) while the literal is a positive double,
+  // so comparing the masked value against the literal is always true.
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+  for (let i = 0; i < pixels.length; i++) {
+    if (pixels[i] >>> 24 !== 0xff) return true;
+  }
+  return false;
+}
+
+/**
+ * Re-encode an image data URL as PNG or JPEG for backends that cannot decode
+ * other formats (WebP being the common one — llama.cpp's mtmd only reads it
+ * through an ffmpeg build, so LM Studio and self-hosted llama.cpp gateways
+ * reject it without ffmpeg on PATH).
+ *
+ * PNG is chosen when the source is lossless or has transparent pixels, JPEG
+ * otherwise: PNG keeps detail and alpha but is far larger, and a lossy source
+ * has no detail left to preserve. PNG/JPEG input is returned untouched, so
+ * enabling this costs nothing for the formats every backend already accepts.
+ *
+ * Best effort by design: an undecodable payload (SVG) or any failure returns
+ * the input unchanged rather than failing the translation.
+ */
+export async function transcodeImageDataUrl(dataUrl: string): Promise<string> {
+  if (!dataUrl.startsWith('data:') || isUniversalDataUrl(dataUrl)) return dataUrl;
+
+  let bitmap: ImageBitmap;
+  let lossless = false;
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const bytes = await headBytes(blob);
+    lossless = bytes ? isLosslessSource(bytes) : false;
+    bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch {
+    return dataUrl;
+  }
+
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.drawImage(bitmap, 0, 0);
+    // Short-circuits: a lossless source is PNG without scanning any pixels.
+    const type = lossless || hasTransparency(ctx, bitmap.width, bitmap.height)
+      ? 'image/png'
+      : 'image/jpeg';
+    const encoded = await canvas.convertToBlob({ type, quality: 0.9 });
+    return await blobToDataUrl(encoded);
+  } catch {
+    return dataUrl;
+  } finally {
+    bitmap.close();
+  }
 }

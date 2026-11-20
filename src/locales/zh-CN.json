@@ -80,6 +80,8 @@
     "disableThinkingDesc": "跳过模型推理以加快翻译速度",
     "supportsImage": "支持图片",
     "supportsImageDesc": "该 Provider 接受图片（需要视觉模型）。纯文本模型请关闭。",
+    "imageFormatCompat": "转换图片格式",
+    "imageFormatCompatDesc": "以 PNG 或 JPEG 发送图片。后端无法解码某些图片格式（如 WebP）时使用。无损或带透明的图片转为 PNG，其余转为 JPEG。",
     "ollamaCorsWarning": "Ollama 需要为浏览器扩展配置 CORS。请使用以下命令启动 Ollama：",
     "verifyConfig": "验证配置",
     "verifying": "验证中…",
