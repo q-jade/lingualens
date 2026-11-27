@@ -23,8 +23,23 @@ const LEGACY_PROVIDER_TYPES: Record<string, ProviderConfig['type']> = {
 };
 
 function normalizeProvider(provider: ProviderConfig): ProviderConfig {
-  const type = LEGACY_PROVIDER_TYPES[provider.type];
-  return type ? { ...provider, type } : provider;
+  let normalized = LEGACY_PROVIDER_TYPES[provider.type]
+    ? { ...provider, type: LEGACY_PROVIDER_TYPES[provider.type] }
+    : provider;
+  // Per-provider prompt overrides. A blank base prompt has no off-state (it
+  // would just fall back to the global setting anyway), so drop the key. The
+  // additional prompt's empty string is MEANINGFUL ("disabled for this
+  // provider") and must survive; whitespace-only values are normalized to ''
+  // so storage never holds dirty near-empty strings. Both fields are checked
+  // independently.
+  if (normalized.promptTemplate !== undefined && normalized.promptTemplate.trim() === '') {
+    const { promptTemplate: _drop, ...rest } = normalized;
+    normalized = rest;
+  }
+  if (normalized.additionalPrompt !== undefined && normalized.additionalPrompt.trim() === '') {
+    normalized = { ...normalized, additionalPrompt: '' };
+  }
+  return normalized;
 }
 
 function normalizeSettings(settings: AppSettings): AppSettings {
@@ -74,19 +89,25 @@ function getEnabledProvider(settings: AppSettings, id: string): ProviderConfig |
 }
 
 /**
- * Resolve the prompt overrides for a text translate request — the single
- * decision point shared by the one-shot and the streaming handler. Additional
- * prompt applies only to requests that opt in (`applyAdditionalPrompt`); an
- * unset setting falls back to the default template, an explicitly cleared
- * (empty) value disables it.
+ * Resolve the prompt overrides for a text translate request on ONE provider —
+ * called inside the fallback chain loop because each provider may carry its
+ * own overrides. Base prompt: provider → global → built-in default (via
+ * buildPrompt's `||`). Additional prompt (only when the request opts in via
+ * `applyAdditionalPrompt`): provider → global → default, where `??` (not `||`)
+ * preserves the empty-string "disabled" state at BOTH levels; the final
+ * `.trim() || undefined` turns a disabled value into "attach nothing".
  */
-function resolvePrompts(request: TranslateRequest, settings: AppSettings): PromptOverrides {
+function resolvePrompts(
+  request: TranslateRequest,
+  settings: AppSettings,
+  provider: ProviderConfig,
+): PromptOverrides {
   const additionalPrompt = request.applyAdditionalPrompt
-    ? (settings.additionalPrompt ?? DEFAULT_ADDITIONAL_PROMPT).trim() || undefined
+    ? (provider.additionalPrompt ?? settings.additionalPrompt ?? DEFAULT_ADDITIONAL_PROMPT).trim() || undefined
     : undefined;
 
   return {
-    basePrompt: settings.promptTemplate?.trim() || undefined,
+    basePrompt: provider.promptTemplate?.trim() || settings.promptTemplate?.trim() || undefined,
     additionalPrompt,
   };
 }
@@ -129,8 +150,10 @@ export function buildProviderChain(settings: AppSettings): ProviderConfig[] {
 async function translateWithProvider(
   request: TranslateRequest,
   providerConfig: ProviderConfig,
-  prompts: PromptOverrides,
+  settings: AppSettings,
 ): Promise<TranslateResult> {
+  // Resolved per provider: each may carry its own prompt overrides.
+  const prompts = resolvePrompts(request, settings, providerConfig);
   // The cache tag covers every user-editable prompt input — see
   // textCachePromptTag.
   const promptTag = textCachePromptTag(prompts);
@@ -140,7 +163,7 @@ async function translateWithProvider(
   if (cached) return cached;
 
   const provider = providerManager.getProvider(providerConfig);
-  // Prompt inputs are explicit arguments (resolved once in handleTranslate),
+  // Prompt inputs are explicit arguments (resolved per provider above),
   // NOT fields on the request or the config: provider instances are cached by
   // ID in ProviderManager, so either would leak across requests.
   const result = await provider.translate(request, prompts);
@@ -160,16 +183,13 @@ export async function handleTranslate(
     return { success: false, error: 'NO_PROVIDER' };
   }
 
-  // Additional prompt applies only to requests that opt in
-  // (applyAdditionalPrompt is true) — shared with the streaming handler, see
-  // resolvePrompts.
-  const prompts = resolvePrompts(request, settings);
-
   let lastError = '';
 
   for (const providerConfig of chain) {
     try {
-      const result = await translateWithProvider(request, providerConfig, prompts);
+      // Prompts are resolved per provider inside translateWithProvider —
+      // each provider may carry its own overrides.
+      const result = await translateWithProvider(request, providerConfig, settings);
       return { success: true, data: result };
     } catch (err) {
       lastError = err instanceof Error ? err.message : 'TRANSLATION_FAILED';
@@ -384,8 +404,6 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
         port.postMessage({ type: 'error', error: 'NO_PROVIDER' } satisfies StreamPortMessage);
         return;
       }
-      const prompts = resolvePrompts(request, settings);
-      const promptTag = textCachePromptTag(prompts);
       const options: TranslateCallOptions = {};
 
       // Disconnect = cancel: abort the in-flight fetches of THIS request.
@@ -396,6 +414,11 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
       let lastError = '';
 
       for (const providerConfig of chain) {
+        // Resolved per provider: each may carry its own prompt overrides, and
+        // the cache tag must follow the prompt actually used for this provider.
+        const prompts = resolvePrompts(request, settings, providerConfig);
+        const promptTag = textCachePromptTag(prompts);
+
         // 1. Cache hit — degrade to one chunk + done.
         try {
           const cached = await getCached(

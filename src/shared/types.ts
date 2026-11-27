@@ -111,6 +111,21 @@ export interface ProviderConfig {
    * backends that cannot decode other formats (WebP in particular).
    */
   imageFormatCompat?: boolean;
+  /**
+   * LLM providers only. Per-provider base prompt override. Unset/blank means
+   * "follow the global `promptTemplate` setting" (which itself falls back to
+   * the built-in default). No off-state: unlike `additionalPrompt`, an empty
+   * base prompt is meaningless, so blanks normalize to unset.
+   */
+  promptTemplate?: string;
+  /**
+   * LLM providers only. Per-provider supplementary prompt override, with the
+   * same three-state semantics as the global `additionalPrompt`: unset =
+   * follow the global setting, empty string = DISABLED for this provider even
+   * when the global one is set, any other text = override. Still gated by
+   * `applyAdditionalPrompt` (never applies to page translation).
+   */
+  additionalPrompt?: string;
 }
 
 export type ChunkingMode = 'quality' | 'speed';

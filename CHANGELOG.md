@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Prompt templates (general, compact, translation-model) as starting points for the base prompt, and per-provider prompt overrides for the base and additional prompts.
+
+### Changed
+
+- Reworded the default additional prompt to avoid colons, which small models sometimes mistook for the start of the text to translate.
+
 ## [0.13.0] - 2026-11-12
 
 ### Added

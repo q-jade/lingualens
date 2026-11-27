@@ -14,11 +14,54 @@ export const DEFAULT_SYSTEM_PROMPT =
  * disables it instead). Phrased as an explicit "special case" so it overrides
  * the base prompt's final "output only the translation" rule, and closed with
  * "Otherwise" to re-anchor plain mode for longer input.
+ *
+ * Deliberately free of colons and em dashes: this text is appended right after
+ * the base prompt, so anything following a colon reads like "the text to
+ * translate" to small models — the same failure the `translation-model` preset
+ * avoids. The enumeration is folded into the sentence with "containing".
  */
 export const DEFAULT_ADDITIONAL_PROMPT =
-  'Special case: if the input is a single word, output a dictionary-style entry instead: '
-  + 'the original word, its pronunciation, then its meanings in {targetLang}. '
+  'There is one special case. When the input is a single word, output a dictionary-style entry instead, '
+  + 'containing the original word, its pronunciation and its meanings in {targetLang}. '
   + 'Otherwise, output only the translation.';
+
+/**
+ * Starting-point templates for the base prompt, offered as buttons on the
+ * options page (global prompt section and per-provider override). A preset is
+ * NOT stored as an ID — picking one copies its text into the textarea, and
+ * editing it from then on is just a custom prompt. `general` is deliberately
+ * the current built-in default; the other two trade the anti-injection clause
+ * (which small translation-only models sometimes mistake for text to
+ * translate) for robustness on weak models.
+ */
+export const PROMPT_PRESETS: { id: string; labelKey: string; text: string }[] = [
+  {
+    id: 'general',
+    labelKey: 'options.promptPresetGeneral',
+    text: DEFAULT_SYSTEM_PROMPT,
+  },
+  {
+    id: 'compact',
+    labelKey: 'options.promptPresetCompact',
+    text: 'You are a professional translator. Translate the following text from {sourceLang} to {targetLang}, '
+      + 'preserving the meaning, tone, and style. '
+      + 'If the input has multiple lines, output exactly one line per input line, in the same order. '
+      + 'Output only the translation without any additional explanation.',
+  },
+  {
+    id: 'translation-model',
+    labelKey: 'options.promptPresetTranslationModel',
+    // Some official template ends with a colon because the source text
+    // follows it IN THE SAME message. Ours does not: the prompt is the system
+    // message and the text arrives as a separate user turn, so a trailing
+    // colon would dangle — and once the additional prompt is appended it
+    // would point at THAT text, which is exactly the "translates the prompt
+    // instead of the input" failure this preset exists to avoid. Ends with a
+    // period so it stays self-contained with or without an additional prompt.
+    text: 'Translate the following text into {targetLang}. '
+      + 'Note that you should only output the translated result without any additional explanation.',
+  },
+];
 
 /**
  * Built-in prompt for image translation (selection covering an image, or the

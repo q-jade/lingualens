@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AppSettings, ProviderConfig, MessageResponse, ChunkingMode, SelectionTriggerMode, SelectionModifierKey, SettingsPatch, CacheStats } from '../../shared/types';
-import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, SUPPORTED_LANGUAGES, PROVIDER_PRESETS } from '../../shared/constants';
+import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, SUPPORTED_LANGUAGES, PROVIDER_PRESETS, PROMPT_PRESETS } from '../../shared/constants';
 import { clearOnboardingPending, isOnboardingPending } from '../../shared/onboarding';
 import { isLlmProvider } from '../../providers/thinking';
 import { AppLogo } from '../../shared/AppLogo';
@@ -642,6 +642,13 @@ export function App() {
                               </Field>
                             )}
                             {isLlmProvider(provider.type) && (
+                              <ProviderPromptSection
+                                provider={provider}
+                                globalAdditional={settings.additionalPrompt ?? DEFAULT_ADDITIONAL_PROMPT}
+                                onUpdate={(updates) => updateProvider(provider.id, updates)}
+                              />
+                            )}
+                            {isLlmProvider(provider.type) && (
                               <label className="flex items-start gap-3 cursor-pointer p-2 rounded-lg hover:bg-gray-50 transition-colors">
                                 <input
                                   type="checkbox"
@@ -723,18 +730,27 @@ export function App() {
               <p className="ll-hint mb-3">
                 {t('options.promptTemplateDesc')} <code className="bg-gray-100 px-1 rounded">{'{sourceLang}'}</code>, <code className="bg-gray-100 px-1 rounded">{'{targetLang}'}</code>
               </p>
+              {/* Picking "General" stores UNSET (not the literal text): the
+                  textarea shows the same built-in default either way, but
+                  unset keeps following future changes to the default — which
+                  is exactly what the old "Reset to default" button did, so
+                  that button is gone. */}
+              <PromptPresetPicker
+                currentValue={settings.promptTemplate ?? DEFAULT_SYSTEM_PROMPT}
+                onPick={(text) => {
+                  setSettings((s) => ({
+                    ...s,
+                    promptTemplate: text === DEFAULT_SYSTEM_PROMPT ? undefined : text,
+                  }));
+                  markDirty();
+                }}
+              />
               <textarea
                 value={settings.promptTemplate ?? DEFAULT_SYSTEM_PROMPT}
                 onChange={(e) => { setSettings((s) => ({ ...s, promptTemplate: e.target.value })); markDirty(); }}
                 rows={4}
                 className="input font-mono leading-relaxed w-full"
               />
-              <button
-                onClick={() => { setSettings((s) => ({ ...s, promptTemplate: undefined })); markDirty(); }}
-                className="mt-2 text-xs text-gray-400 hover:text-gray-600"
-              >
-                {t('options.resetToDefault')}
-              </button>
 
               {/* Additional prompt — selection / popup / side panel only */}
               <div className="mt-5 pt-5 border-t border-gray-100">
@@ -916,6 +932,164 @@ function AddProviderMenu({ onAdd }: { onAdd: (presetKey: string) => void }) {
               {preset.name}
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Row of small preset buttons that copy a starting-point template into a
+ * prompt textarea. Picking a preset is a one-way action: the text becomes a
+ * normal custom value (no preset ID is stored), so the "active" highlight is
+ * purely a text comparison — it goes away as soon as the user edits a single
+ * character. Confirmation is only asked when the current content is fully
+ * custom (matches NO preset): switching between templates is deliberate and
+ * lossless enough, while overwriting hand-written text is destructive.
+ */
+function PromptPresetPicker({ currentValue, onPick }: { currentValue: string; onPick: (text: string) => void }) {
+  const { t } = useTranslation();
+  const trimmedCurrent = currentValue.trim();
+  const matchesAnyPreset = PROMPT_PRESETS.some((p) => p.text.trim() === trimmedCurrent);
+  return (
+    <div className="flex items-center gap-2 flex-wrap mb-2">
+      <span className="text-xs text-gray-400">{t('options.promptPresets')}</span>
+      {PROMPT_PRESETS.map((preset) => {
+        const active = trimmedCurrent !== '' && trimmedCurrent === preset.text.trim();
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => {
+              if (trimmedCurrent && !matchesAnyPreset
+                && !window.confirm(t('options.promptPresetOverwriteConfirm'))) {
+                return;
+              }
+              onPick(preset.text);
+            }}
+            aria-pressed={active}
+            className={`px-2.5 py-1 border rounded-lg text-xs transition-colors ${active
+              ? 'border-blue-300 bg-blue-50 text-blue-600 font-medium'
+              : 'border-gray-200 text-gray-500 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50'
+              }`}
+          >
+            {t(preset.labelKey)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Per-provider prompt overrides, nested inside the provider card as its own
+ * collapse (the card is already long; two textareas would stretch it further).
+ * The collapsed row shows a status summary so customized providers are
+ * recognizable without expanding.
+ *
+ * Semantics mirror the global prompt section:
+ * - base: blank/unset = follow the global setting (no off-state);
+ * - additional: unset = follow global, cleared to '' = DISABLED for this
+ *   provider, text = override. The textarea displays the inherited value
+ *   while unset, so "clear the text" and "reset to inherit" stay distinct.
+ */
+function ProviderPromptSection({
+  provider,
+  globalAdditional,
+  onUpdate,
+}: {
+  provider: ProviderConfig;
+  /** Effective global additional prompt ('' when globally disabled). */
+  globalAdditional: string;
+  onUpdate: (updates: Partial<ProviderConfig>) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  const hasBase = provider.promptTemplate !== undefined && provider.promptTemplate.trim() !== '';
+  const additionalState = provider.additionalPrompt === undefined
+    ? 'inherit'
+    : provider.additionalPrompt.trim() === ''
+      ? 'disabled'
+      : 'custom';
+
+  const statusKey = hasBase
+    ? (additionalState === 'inherit'
+      ? 'options.providerPromptStatusCustom'
+      : 'options.providerPromptStatusCustomBoth')
+    : (additionalState === 'disabled'
+      ? 'options.providerPromptStatusDisabled'
+      : 'options.providerPromptStatusInherit');
+
+  return (
+    <div className="border border-gray-200 rounded-lg">
+      <div
+        className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-gray-50 transition-colors"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="text-sm font-medium text-gray-700">{t('options.providerPrompt')}</span>
+        <span className="text-xs text-gray-400">{t(statusKey)}</span>
+        <svg className={`w-4 h-4 text-gray-400 transition-transform ml-auto ${open ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+      </div>
+      {open && (
+        <div className="px-3 pb-3 pt-1 border-t border-gray-100 space-y-4">
+          {/* dangerouslySetInnerHTML: the string marks the preset button names
+              with <strong>, matching how welcomeStep2/3 reference UI labels. */}
+          <p className="ll-hint" dangerouslySetInnerHTML={{ __html: t('options.providerPromptDesc') }} />
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">{t('options.basePrompt')}</label>
+            <PromptPresetPicker
+              currentValue={provider.promptTemplate ?? ''}
+              onPick={(text) => onUpdate({ promptTemplate: text })}
+            />
+            <textarea
+              value={provider.promptTemplate ?? ''}
+              onChange={(e) => onUpdate({ promptTemplate: e.target.value })}
+              rows={4}
+              placeholder={t('options.providerPromptInheritHint')}
+              className="input font-mono leading-relaxed w-full"
+            />
+            {hasBase && (
+              <button
+                type="button"
+                onClick={() => onUpdate({ promptTemplate: undefined })}
+                className="mt-2 text-xs text-gray-400 hover:text-gray-600"
+              >
+                {t('options.providerPromptReset')}
+              </button>
+            )}
+          </div>
+          <div>
+            {/* State badge: while the textarea displays the inherited global
+                text, nothing else would tell "following global" apart from a
+                custom override. */}
+            <div className="flex items-center gap-2 mb-1.5">
+              <label className="block text-sm font-medium text-gray-700">{t('options.additionalPrompt')}</label>
+              {additionalState === 'inherit' && (
+                <span className="ll-badge ll-badge-brand">{t('options.providerPromptStatusInherit')}</span>
+              )}
+              {additionalState === 'disabled' && (
+                <span className="ll-badge ll-badge-warn">{t('options.providerPromptStatusDisabled')}</span>
+              )}
+            </div>
+            <p className="ll-hint mb-2">{t('options.providerAdditionalPromptDesc')}</p>
+            <textarea
+              value={provider.additionalPrompt ?? globalAdditional}
+              onChange={(e) => onUpdate({ additionalPrompt: e.target.value })}
+              rows={4}
+              placeholder={t('options.providerAdditionalPromptDisabledHint')}
+              className="input font-mono leading-relaxed w-full"
+            />
+            {provider.additionalPrompt !== undefined && (
+              <button
+                type="button"
+                onClick={() => onUpdate({ additionalPrompt: undefined })}
+                className="mt-2 text-xs text-gray-400 hover:text-gray-600"
+              >
+                {t('options.providerPromptReset')}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

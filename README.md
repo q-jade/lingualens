@@ -17,7 +17,7 @@ LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. 
 - **Provider fallback** — If the default provider fails, try the next configured provider in order.
 - **Translation cache** — Repeated text is served from an in-memory cache with debounced persistence. Settings shows the current cache size and storage usage, with a button to clear it.
 - **Popup & side panel** — Quick translate from the toolbar popup; open the side panel (Chrome 114+) for a larger UI with text or image input, session history, back navigation, and draggable layout.
-- **LLM tuning** — Custom system prompt template plus an additional prompt for selection, popup, and side-panel translations (e.g. a dictionary-style template for single words); optional **disable thinking** for models that emit chain-of-thought (faster, cleaner output).
+- **LLM tuning** — Custom system prompt template (with built-in starter templates) plus an additional prompt for selection, popup, and side-panel translations (e.g. a dictionary-style template for single words), both overridable per provider; optional **disable thinking** for models that emit chain-of-thought (faster, cleaner output).
 
 ## Browser support
 
@@ -159,7 +159,7 @@ If shortcuts do nothing, open your browser’s extension shortcut settings and a
 
 - **Language** — Default source (including auto-detect) and target language.
 - **Default provider / Fallback providers** — Primary backend and ordered backups on failure.
-- **Translation prompt template** — System prompt for LLM providers; placeholders `{sourceLang}`, `{targetLang}`.
+- **Translation prompt template** — System prompt for LLM providers; placeholders `{sourceLang}`, `{targetLang}`. Built-in templates (general, compact, translation-model) can be inserted as a starting point. Each provider can also override the base and additional prompts individually.
 - **Additional prompt** — Extra instructions appended to the system prompt for selection, popup, and side-panel translations only (never page translation). Supports the same placeholders; clear the field to disable.
 - **Page translation** — **Quality** vs **Speed** chunking strategy.
 - **Disable thinking** (LLM providers) — Reduces reasoning output for faster translation (on by default for Ollama/LM Studio).
@@ -208,6 +208,7 @@ LinguaLens does not run its own translation servers; text is sent only to provid
 - Very large pages may take time and many API calls when using full-page translation.
 - Image translation needs a vision-capable model; text-only models return an error. Images over 20 MB are rejected; other images may be downscaled to a 1568 px long edge before being sent to the provider as base64. Page-scoped `blob:` URLs and images behind hotlink protection may fail to load.
 - Some backends cannot decode WebP. LM Studio needs `ffmpeg` and `ffprobe` on its `PATH` for that; alternatively turn on **Convert image formats** for the provider.
+- Small translation-only models may occasionally translate parts of a long system prompt instead of your text. Use the **Compact (small models)** or **Dedicated (translation models)** prompt template for such providers.
 - Firefox build uses Manifest V2; feature parity with Chrome is not guaranteed (no side panel).
 - Side panel requires Chromium 114+.
 
