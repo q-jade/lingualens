@@ -331,6 +331,15 @@ export function App() {
     await setUILanguage(lang);
   };
 
+  // Mirrors the provider-side `additionalState`: unset = built-in default,
+  // '' (or whitespace) = disabled, text = custom. Drives which of the two
+  // action links under the textarea is meaningful to show.
+  const globalAdditionalState = settings.additionalPrompt === undefined
+    ? 'default'
+    : settings.additionalPrompt.trim() === ''
+      ? 'disabled'
+      : 'custom';
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-5xl mx-auto py-10 px-6">
@@ -762,14 +771,29 @@ export function App() {
                   value={settings.additionalPrompt ?? DEFAULT_ADDITIONAL_PROMPT}
                   onChange={(e) => { setSettings((s) => ({ ...s, additionalPrompt: e.target.value })); markDirty(); }}
                   rows={4}
+                  placeholder={t('options.additionalPromptDisabledHint')}
                   className="input font-mono leading-relaxed w-full"
                 />
-                <button
-                  onClick={() => { setSettings((s) => ({ ...s, additionalPrompt: undefined })); markDirty(); }}
-                  className="mt-2 text-xs text-gray-400 hover:text-gray-600"
-                >
-                  {t('options.resetToDefault')}
-                </button>
+                <div className="mt-2 flex items-center gap-3">
+                  {globalAdditionalState !== 'default' && (
+                    <button
+                      type="button"
+                      onClick={() => { setSettings((s) => ({ ...s, additionalPrompt: undefined })); markDirty(); }}
+                      className="text-xs text-gray-400 hover:text-gray-600"
+                    >
+                      {t('options.resetToDefault')}
+                    </button>
+                  )}
+                  {globalAdditionalState !== 'disabled' && (
+                    <button
+                      type="button"
+                      onClick={() => { setSettings((s) => ({ ...s, additionalPrompt: '' })); markDirty(); }}
+                      className="text-xs text-gray-400 hover:text-gray-600"
+                    >
+                      {t('options.disableAdditionalPrompt')}
+                    </button>
+                  )}
+                </div>
               </div>
             </Section>
 
@@ -1080,15 +1104,28 @@ function ProviderPromptSection({
               placeholder={t('options.providerAdditionalPromptDisabledHint')}
               className="input font-mono leading-relaxed w-full"
             />
-            {provider.additionalPrompt !== undefined && (
-              <button
-                type="button"
-                onClick={() => onUpdate({ additionalPrompt: undefined })}
-                className="mt-2 text-xs text-gray-400 hover:text-gray-600"
-              >
-                {t('options.providerPromptReset')}
-              </button>
-            )}
+            {/* One of the two links always applies: inherit → disable only,
+                disabled → reset only, custom → both. */}
+            <div className="mt-2 flex items-center gap-3">
+              {provider.additionalPrompt !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ additionalPrompt: undefined })}
+                  className="text-xs text-gray-400 hover:text-gray-600"
+                >
+                  {t('options.providerPromptReset')}
+                </button>
+              )}
+              {additionalState !== 'disabled' && (
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ additionalPrompt: '' })}
+                  className="text-xs text-gray-400 hover:text-gray-600"
+                >
+                  {t('options.disableAdditionalPrompt')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

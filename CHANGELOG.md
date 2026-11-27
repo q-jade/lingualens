@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - Prompt templates (general, compact, translation-model) as starting points for the base prompt, and per-provider prompt overrides for the base and additional prompts.
+- A "clear (disable)" button under the additional prompt, globally and per provider; the reset button now only appears when it does something.
 
 ### Changed
 
