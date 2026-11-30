@@ -2,16 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [0.14.0] - 2026-11-30
 
 ### Added
 
 - Prompt templates (general, compact, translation-model) as starting points for the base prompt, and per-provider prompt overrides for the base and additional prompts.
 - A "clear (disable)" button under the additional prompt, globally and per provider; the reset button now only appears when it does something.
+- A per-provider option to convert images to PNG or JPEG before image translation, for backends that cannot decode formats such as WebP.
 
 ### Changed
 
 - Reworded the default additional prompt to avoid colons, which small models sometimes mistook for the start of the text to translate.
+
+### Fixed
+
+- Image downscaling now preserves WebP and other lossless formats instead of re-encoding them as JPEG with a black background.
+- Replaced untranslated English words in the Chinese locales.
 
 ## [0.13.0] - 2026-11-12
 
@@ -257,6 +263,7 @@ All notable changes to this project are documented in this file.
 - Providers: Ollama, LM Studio, OpenAI-compatible, OpenAI, DeepSeek, DeepL, Google Translate, custom HTTP API.
 - Provider fallback chain, translation cache, LLM prompt template, and disable-thinking option for LLM backends.
 
+[0.14.0]: https://github.com/q-jade/lingualens/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/q-jade/lingualens/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/q-jade/lingualens/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/q-jade/lingualens/compare/v0.10.0...v0.11.0
