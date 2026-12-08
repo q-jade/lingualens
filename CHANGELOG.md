@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Audio translation in the side panel: open or drop an audio file, transcribe it with a speech-to-text provider (any Whisper-compatible endpoint), then translate the transcript with your regular providers. Speech-to-text providers are configured separately under Settings → Speech to Text.
+
 ## [0.14.0] - 2026-11-30
 
 ### Added

@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderConfig } from './types';
+import type { AppSettings, ProviderConfig, SttProviderConfig } from './types';
 import { resolveDefaultTargetLang } from './default-target-lang';
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -189,6 +189,28 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
   },
 };
 
+/**
+ * Presets for the speech-to-text provider list — independent of
+ * PROVIDER_PRESETS because STT is a parallel provider family (see
+ * SttProviderConfig). Only Whisper-compatible endpoints: OpenAI itself and
+ * the generic preset that doubles as the self-hosted gateway entry
+ * (speaches, vLLM, Xinference…).
+ */
+export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' | 'enabled'>> = {
+  openai: {
+    protocol: 'openai-audio',
+    name: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'whisper-1',
+  },
+  'openai-compat': {
+    protocol: 'openai-audio',
+    name: 'OpenAI Compatible',
+    baseUrl: '',
+    model: '',
+  },
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   defaultProvider: 'ollama',
   fallbackProviders: [],
@@ -222,4 +244,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   chunkingMode: 'quality',
   selectionTriggerMode: 'icon',
   selectionModifierKey: 'ctrl',
+  // No defaultSttProvider: there is no sensible built-in choice — the user
+  // must configure an STT endpoint before audio mode works.
+  sttProviders: [],
 };

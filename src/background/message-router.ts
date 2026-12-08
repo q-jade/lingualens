@@ -1,6 +1,7 @@
 import { ProviderManager } from '../providers/manager';
+import { createSttProvider, isSttCapabilityRejection } from '../providers/stt';
 import { getCached, setCache, clearCache as clearTranslationCache, getCacheStats } from './cache';
-import type { AppSettings, ProviderConfig, TranslateRequest, TranslateImageRequest, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, CacheStats } from '../shared/types';
+import type { AppSettings, ProviderConfig, SttProviderConfig, TranslateRequest, TranslateImageRequest, TranscribeRequest, TranscribeResult, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, CacheStats } from '../shared/types';
 import type { PromptOverrides, TranslateCallOptions } from '../providers/base';
 import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, DEFAULT_IMAGE_TRANSLATION_PROMPT } from '../shared/constants';
 import { isLlmProvider } from '../providers/thinking';
@@ -42,10 +43,26 @@ function normalizeProvider(provider: ProviderConfig): ProviderConfig {
   return normalized;
 }
 
+/**
+ * STT configs have no legacy shapes yet — normalization only fills the
+ * `enabled` default and trims the free-text fields so storage never holds
+ * dirty near-empty strings.
+ */
+function normalizeSttProvider(stt: SttProviderConfig): SttProviderConfig {
+  const normalized: SttProviderConfig = {
+    ...stt,
+    enabled: stt.enabled !== false,
+    baseUrl: (stt.baseUrl ?? '').trim(),
+  };
+  if (normalized.model !== undefined) normalized.model = normalized.model.trim();
+  return normalized;
+}
+
 function normalizeSettings(settings: AppSettings): AppSettings {
   const normalized: AppSettings = {
     ...settings,
     providers: (settings.providers ?? []).map(normalizeProvider),
+    sttProviders: (settings.sttProviders ?? []).map(normalizeSttProvider),
   };
   if (!normalized.defaultProvider) return normalized;
   return {
@@ -157,7 +174,7 @@ async function translateWithProvider(
   // The cache tag covers every user-editable prompt input — see
   // textCachePromptTag.
   const promptTag = textCachePromptTag(prompts);
-  const cached = await getCached(
+  const cached = await getCached<TranslateResult>(
     request.text, request.sourceLang, request.targetLang, providerConfig.id, promptTag,
   );
   if (cached) return cached;
@@ -282,7 +299,7 @@ export async function handleTranslateImage(
 
   for (const providerConfig of chain) {
     try {
-      const cached = await getCached(
+      const cached = await getCached<TranslateResult>(
         cacheKey, request.sourceLang, request.targetLang, providerConfig.id, IMAGE_CACHE_PROMPT_TAG,
       );
       if (cached) return { success: true, data: cached };
@@ -306,6 +323,126 @@ export async function handleTranslateImage(
   }
 
   return { success: false, error: lastError || 'TRANSLATION_FAILED' };
+}
+
+/**
+ * Resolve the single STT provider v1 uses: the explicit default when set and
+ * enabled, otherwise the only enabled entry (a one-item list needs no
+ * "set as default" click). No fallback chain — see the plan.
+ */
+function resolveSttProvider(settings: AppSettings): SttProviderConfig | undefined {
+  const list = (settings.sttProviders ?? []).filter((p) => p.enabled);
+  if (settings.defaultSttProvider) {
+    return list.find((p) => p.id === settings.defaultSttProvider);
+  }
+  return list.length === 1 ? list[0] : undefined;
+}
+
+/**
+ * Cache tag namespace for transcriptions. The model is the only request input
+ * that changes the output (no prompts exist for ASR), so switching models
+ * invalidates old entries; `audio:` keeps them apart from text/image.
+ */
+function audioCachePromptTag(config: SttProviderConfig): string {
+  return `audio:${config.model ?? ''}`;
+}
+
+/**
+ * Stream-health namespace for the verbose_json capability probe. Reuses the
+ * streaming circuit breaker because the semantics are identical: try the
+ * enhanced path, record CAPABILITY rejections only (4xx except 429 — see
+ * SttCapabilityError), downgrade after repeated failures, half-open probe
+ * after the cooldown. 5xx/network errors stay transient and never downgrade.
+ */
+function verboseJsonHealthKey(sttId: string): string {
+  return `${sttId}:verbose-json`;
+}
+
+/**
+ * Transcribe an audio file (one-shot — the Whisper protocol has no streaming
+ * in v1). Two-level caching falls out of the pipeline shape: the transcript
+ * is cached here under the `audio:` namespace, and the translation the side
+ * panel kicks off afterwards goes through the regular text cache.
+ *
+ * `response_format: verbose_json` is sent optimistically (no dialect table
+ * yet): servers that support it return segment timestamps; servers that
+ * ignore it return `{ text }`; servers that REJECT it (400/422) trigger one
+ * automatic retry without the field, remembered by the circuit breaker.
+ */
+export async function handleTranscribeAudio(
+  request: TranscribeRequest,
+): Promise<MessageResponse<TranscribeResult>> {
+  const settings = await getSettings();
+  const config = resolveSttProvider(settings);
+  if (!config || !config.baseUrl) {
+    return { success: false, error: 'NO_STT_PROVIDER' };
+  }
+  if (!request.audio) {
+    return { success: false, error: 'AUDIO_READ_FAILED' };
+  }
+
+  const cacheKey = request.cacheKey ?? '';
+  const sourceLang = request.language && request.language !== 'auto' ? request.language : 'auto';
+  const promptTag = audioCachePromptTag(config);
+
+  const cached = await getCached<TranscribeResult>(
+    cacheKey, 'audio', sourceLang, config.id, promptTag,
+  );
+  if (cached) return { success: true, data: cached };
+
+  try {
+    const stt = createSttProvider(config);
+    const healthKey = verboseJsonHealthKey(config.id);
+    const wantVerbose = streamHealth.shouldTryStream(healthKey);
+
+    let segments;
+    try {
+      segments = await stt.transcribe(request, { verboseJson: wantVerbose });
+      if (wantVerbose) streamHealth.recordSuccess(healthKey);
+    } catch (err) {
+      // Capability rejection of the verbose_json field → retry once without
+      // it and remember the downgrade. Transient failures propagate as-is.
+      if (!wantVerbose || !isSttCapabilityRejection(err)) throw err;
+      streamHealth.recordCapabilityFailure(healthKey);
+      segments = await stt.transcribe(request, { verboseJson: false });
+    }
+
+    const result: TranscribeResult = {
+      segments,
+      text: segments.map((s) => s.text).join('\n'),
+      provider: config.name,
+      cached: false,
+    };
+    await setCache(cacheKey, 'audio', sourceLang, config.id, result, promptTag);
+    return { success: true, data: result };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'STT_FAILED';
+    // Most failures arrive as `STT_FAILED:<status>:<detail>` and collapse to
+    // the bare code. A SttCapabilityError (400/422) can STILL reach here
+    // even though the inner catch consumes the verbose_json case: the
+    // no-verbose retry itself may be rejected (e.g. the server 400s on the
+    // file), and when the circuit is open the inner catch rethrows it
+    // untouched. Both mean the same thing to the UI: transcription failed.
+    return {
+      success: false,
+      error: message.startsWith('STT_FAILED') || isSttCapabilityRejection(err)
+        ? 'STT_FAILED'
+        : message,
+    };
+  }
+}
+
+export async function handleVerifySttConfig(
+  sttProviderConfig: SttProviderConfig,
+): Promise<MessageResponse<string>> {
+  try {
+    const ok = await createSttProvider(sttProviderConfig).testConnection();
+    return ok
+      ? { success: true, data: 'OK' }
+      : { success: false, error: 'STT connection failed' };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Verification failed' };
+  }
 }
 
 export async function handleVerifyConfig(
@@ -352,8 +489,12 @@ export async function handleMessage(message: Record<string, unknown>): Promise<M
       return handleTranslate(message.payload as TranslateRequest);
     case 'TRANSLATE_IMAGE':
       return handleTranslateImage(message.payload as TranslateImageRequest);
+    case 'TRANSCRIBE_AUDIO':
+      return handleTranscribeAudio(message.payload as TranscribeRequest);
     case 'VERIFY_CONFIG':
       return handleVerifyConfig((message.payload as { providerConfig: ProviderConfig }).providerConfig);
+    case 'VERIFY_STT_CONFIG':
+      return handleVerifySttConfig((message.payload as { sttProviderConfig: SttProviderConfig }).sttProviderConfig);
     case 'LIST_MODELS':
       return handleListModels((message.payload as { providerConfig: ProviderConfig }).providerConfig);
     case 'GET_SETTINGS':
@@ -421,7 +562,7 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
 
         // 1. Cache hit — degrade to one chunk + done.
         try {
-          const cached = await getCached(
+          const cached = await getCached<TranslateResult>(
             request.text, request.sourceLang, request.targetLang, providerConfig.id, promptTag,
           );
           if (cached) {
@@ -573,7 +714,7 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
       for (const providerConfig of chain) {
         // 1. Cache hit — degrade to one chunk + done.
         try {
-          const cached = await getCached(
+          const cached = await getCached<TranslateResult>(
             cacheKey, request.sourceLang, request.targetLang, providerConfig.id, IMAGE_CACHE_PROMPT_TAG,
           );
           if (cached) {

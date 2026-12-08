@@ -45,6 +45,66 @@ export interface TranslateResult {
   tokensUsed?: number;
 }
 
+/**
+ * Wire protocol of a speech-to-text provider. Only the Whisper-compatible
+ * multipart endpoint exists today; the union leaves room for streaming
+ * protocols (e.g. DeepL Voice WebSocket) without touching stored configs.
+ */
+export type SttProtocol = 'openai-audio';
+
+/**
+ * Speech-to-text provider — an entity PARALLEL to translation providers, not
+ * a flag on them: under the Whisper protocol the transcription model is never
+ * the chat model, and pure-STT servers (self-hosted gateways) have no chat
+ * capability at all, so they must not pollute the translation provider chain.
+ * Deliberately carries no prompt/thinking/image fields — none apply to ASR.
+ */
+export interface SttProviderConfig {
+  id: string;
+  protocol: SttProtocol;
+  name: string;
+  enabled: boolean;
+  baseUrl: string;
+  apiKey?: string;
+  /** ASR model id, e.g. `whisper-1`. */
+  model?: string;
+}
+
+/**
+ * One transcribed segment. Timestamps are OPTIONAL by design: backends that
+ * do not support `verbose_json` (or reject it) yield a single segment with
+ * text only — the absence is expressed in the data model, not in UI branches.
+ */
+export interface TranscriptSegment {
+  /** Segment start in seconds from the beginning of the audio. */
+  start?: number;
+  /** Segment end in seconds. */
+  end?: number;
+  text: string;
+}
+
+/**
+ * Transcription request. The audio travels as a data URL (same pattern as
+ * `TranslateImageRequest.image`); `cacheKey` is the SHA-256 of the file bytes
+ * computed in the side panel — the cache layer hashes its key input, but a
+ * multi-megabyte data URL must not be fed through it.
+ */
+export interface TranscribeRequest {
+  audio: string;
+  mimeType: string;
+  cacheKey?: string;
+  /** Source-language hint; unset/'auto' = let the ASR model detect. */
+  language?: string;
+}
+
+export interface TranscribeResult {
+  segments: TranscriptSegment[];
+  /** Full transcript: segment texts joined with newlines. */
+  text: string;
+  provider: string;
+  cached: boolean;
+}
+
 /** Snapshot of the background translation cache, shown on the options page. */
 export interface CacheStats {
   /** Number of cached entries currently held in memory. */
@@ -150,6 +210,14 @@ export interface AppSettings {
   chunkingMode: ChunkingMode;
   selectionTriggerMode: SelectionTriggerMode;
   selectionModifierKey: SelectionModifierKey;
+  /**
+   * Speech-to-text providers (independent of `providers`). The list shape is
+   * kept even though v1 resolves a single provider, so a future STT fallback
+   * chain needs no storage migration.
+   */
+  sttProviders: SttProviderConfig[];
+  /** Id of the STT provider to use. Unset: resolved to the only entry. */
+  defaultSttProvider?: string;
 }
 
 /**
@@ -167,7 +235,9 @@ export type SettingsPatch = Omit<Partial<AppSettings>, 'promptTemplate' | 'addit
 export type MessageType =
   | { type: 'TRANSLATE'; payload: TranslateRequest }
   | { type: 'TRANSLATE_IMAGE'; payload: TranslateImageRequest }
+  | { type: 'TRANSCRIBE_AUDIO'; payload: TranscribeRequest }
   | { type: 'VERIFY_CONFIG'; payload: { providerConfig: ProviderConfig } }
+  | { type: 'VERIFY_STT_CONFIG'; payload: { sttProviderConfig: SttProviderConfig } }
   | { type: 'LIST_MODELS'; payload: { providerConfig: ProviderConfig } }
   | { type: 'GET_SETTINGS' }
   | { type: 'SAVE_SETTINGS'; payload: SettingsPatch }

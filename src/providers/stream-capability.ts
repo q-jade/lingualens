@@ -13,6 +13,16 @@
  *   stream parameter), while 5xx/429 stay transient.
  * - The server ignored `stream:true` and answered 200 with a plain JSON
  *   body (no SSE `data:` lines at all) — the SSE parser finds nothing.
+ *
+ * The status-code rule here is deliberately BROADER (any 4xx except 429)
+ * than `SttCapabilityError`'s (400/422 only), because the two have opposite
+ * error costs. Streaming's non-stream fallback runs UNCONDITIONALLY — the
+ * classification only feeds the circuit breaker — so over-classifying costs
+ * at most a brief downgrade, while UNDER-classifying is expensive: the
+ * breaker never learns, and every single request keeps paying a failed
+ * streaming round-trip forever. STT's degrade retry is conditional and
+ * re-uploads the whole audio file, so there over-classifying is the costly
+ * mistake. Do not "unify" the two rules.
  */
 export class StreamCapabilityError extends Error {
   constructor(message: string) {

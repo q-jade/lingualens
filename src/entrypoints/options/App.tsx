@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AppSettings, ProviderConfig, MessageResponse, ChunkingMode, SelectionTriggerMode, SelectionModifierKey, SettingsPatch, CacheStats } from '../../shared/types';
-import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, SUPPORTED_LANGUAGES, PROVIDER_PRESETS, PROMPT_PRESETS } from '../../shared/constants';
+import type { AppSettings, ProviderConfig, SttProviderConfig, MessageResponse, ChunkingMode, SelectionTriggerMode, SelectionModifierKey, SettingsPatch, CacheStats } from '../../shared/types';
+import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, SUPPORTED_LANGUAGES, PROVIDER_PRESETS, STT_PROVIDER_PRESETS, PROMPT_PRESETS } from '../../shared/constants';
 import { clearOnboardingPending, isOnboardingPending } from '../../shared/onboarding';
 import { isLlmProvider } from '../../providers/thinking';
 import { AppLogo } from '../../shared/AppLogo';
@@ -27,6 +27,9 @@ export function App() {
   const [verifying, setVerifying] = useState<string | null>(null);
   const [verifyResults, setVerifyResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
+  const [expandedStt, setExpandedStt] = useState<string | null>(null);
+  const [verifyingStt, setVerifyingStt] = useState<string | null>(null);
+  const [sttVerifyResults, setSttVerifyResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [showWelcome, setShowWelcome] = useState(false);
   const [uiLang, setUiLang] = useState(getUILanguage());
   const [activeSection, setActiveSection] = useState('ui-language');
@@ -59,6 +62,7 @@ export function App() {
     { id: 'prompt', labelKey: 'options.promptTemplate' },
     { id: 'page', labelKey: 'options.pageTranslation' },
     { id: 'shortcuts', labelKey: 'options.keyboardShortcuts' },
+    { id: 'stt', labelKey: 'options.sttSection' },
     { id: 'cache', labelKey: 'options.cache' },
   ];
 
@@ -221,6 +225,77 @@ export function App() {
       !settings.fallbackProviders.includes(p.id),
   );
 
+  // --- Speech-to-text providers (independent of the translation providers) ---
+
+  const updateSttProvider = (id: string, updates: Partial<SttProviderConfig>) => {
+    setSettings((s) => ({
+      ...s,
+      sttProviders: s.sttProviders.map((p) => (p.id === id ? { ...p, ...updates } : p)),
+    }));
+    markDirty();
+  };
+
+  const addSttProvider = (presetKey: string) => {
+    const preset = STT_PROVIDER_PRESETS[presetKey];
+    if (!preset) return;
+    const id = `stt-${presetKey}-${Date.now()}`;
+    const newStt: SttProviderConfig = { ...preset, id, enabled: true };
+    setSettings((s) => ({
+      ...s,
+      sttProviders: [...s.sttProviders, newStt],
+      // The first entry becomes the default implicitly (resolveSttProvider
+      // falls back to the only enabled entry), but record it explicitly so
+      // adding a second one does not silently switch the active provider.
+      defaultSttProvider: s.defaultSttProvider ?? id,
+    }));
+    setExpandedStt(id);
+    markDirty();
+  };
+
+  const setDefaultSttProvider = (id: string) => {
+    setSettings((s) => ({ ...s, defaultSttProvider: id }));
+    markDirty();
+  };
+
+  const removeSttProvider = (id: string) => {
+    setSettings((s) => {
+      const sttProviders = s.sttProviders.filter((p) => p.id !== id);
+      const defaultSttProvider = s.defaultSttProvider === id
+        ? sttProviders[0]?.id
+        : s.defaultSttProvider;
+      return { ...s, sttProviders, defaultSttProvider };
+    });
+    markDirty();
+  };
+
+  const handleVerifyStt = async (stt: SttProviderConfig) => {
+    setVerifyingStt(stt.id);
+    setSttVerifyResults((r) => ({ ...r, [stt.id]: undefined! }));
+    try {
+      const res: MessageResponse<string> = await browser.runtime.sendMessage({
+        type: 'VERIFY_STT_CONFIG',
+        payload: { sttProviderConfig: stt },
+      });
+      if (!res) {
+        setSttVerifyResults((r) => ({ ...r, [stt.id]: { ok: false, msg: t('options.noResponseFromBackground') } }));
+        return;
+      }
+      setSttVerifyResults((r) => ({
+        ...r,
+        [stt.id]: res.success
+          ? { ok: true, msg: t('options.sttVerified') }
+          : { ok: false, msg: res.error },
+      }));
+    } catch (err) {
+      setSttVerifyResults((r) => ({
+        ...r,
+        [stt.id]: { ok: false, msg: err instanceof Error ? err.message : t('options.verificationFailed') },
+      }));
+    } finally {
+      setVerifyingStt(null);
+    }
+  };
+
   const dismissWelcome = () => {
     setShowWelcome(false);
     void clearOnboardingPending();
@@ -301,7 +376,7 @@ export function App() {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [settings.providers.length]);
+  }, [settings.providers.length, settings.sttProviders.length]);
 
   // Ctrl/Cmd+S saves the form (only when there are unsaved changes).
   useEffect(() => {
@@ -835,6 +910,106 @@ export function App() {
               </button>
             </Section>
 
+            {/* Speech-to-text providers — a parallel provider family used by
+                the side panel's audio mode. Independent of the translation
+                providers above: the transcript they produce is translated by
+                whichever translation provider is configured. */}
+            <Section
+              id="stt"
+              registerRef={registerSection}
+              title={t('options.sttSection')}
+              action={<AddSttProviderMenu onAdd={addSttProvider} />}
+            >
+              <p className="ll-hint mb-3">{t('options.sttSectionDesc')}</p>
+              {settings.sttProviders.length === 0 && (
+                <p className="text-sm text-gray-400 text-center py-6">{t('options.noSttProviders')}</p>
+              )}
+              <div className="space-y-3">
+                {settings.sttProviders.map((stt) => {
+                  const expanded = expandedStt === stt.id;
+                  const isDefault = settings.defaultSttProvider === stt.id
+                    || (!settings.defaultSttProvider && settings.sttProviders.filter((p) => p.enabled).length === 1 && stt.enabled);
+                  return (
+                    <div key={stt.id} className="border border-gray-200 rounded-lg">
+                      {/* STT card header — same collapse pattern as translation providers */}
+                      <div
+                        className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors"
+                        onClick={() => setExpandedStt(expanded ? null : stt.id)}
+                      >
+                        <label className="flex items-center" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={stt.enabled}
+                            onChange={(e) => updateSttProvider(stt.id, { enabled: e.target.checked })}
+                            className="w-4 h-4 rounded border-gray-300 text-blue-500 focus:ring-blue-500/40"
+                          />
+                        </label>
+                        <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${stt.enabled ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-400'}`}>
+                          <ProviderIcon type="openai-compat" baseUrl={stt.baseUrl} size={14} />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stt.enabled ? 'bg-green-500' : 'bg-gray-300'}`} aria-hidden="true" />
+                            <span className="text-sm font-medium text-gray-800 truncate">{stt.name}</span>
+                            {stt.model && <span className="text-xs text-gray-400 shrink-0 truncate">{stt.model}</span>}
+                          </div>
+                        </div>
+                        {isDefault && (
+                          <span className="ll-badge ll-badge-brand">{t('options.default')}</span>
+                        )}
+                        <svg className={`w-4 h-4 text-gray-400 transition-transform ${expanded ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+                      </div>
+
+                      {expanded && (
+                        <div className="px-4 pb-4 pt-1 border-t border-gray-100 space-y-3">
+                          <Field label={t('options.providerName')}>
+                            <input type="text" value={stt.name} onChange={(e) => updateSttProvider(stt.id, { name: e.target.value })} className="input w-full" />
+                          </Field>
+                          <Field label={t('options.apiBaseUrl')}>
+                            <input
+                              type="text"
+                              value={stt.baseUrl}
+                              onChange={(e) => updateSttProvider(stt.id, { baseUrl: e.target.value })}
+                              placeholder="http://localhost:8000/v1"
+                              className="input font-mono w-full"
+                            />
+                            <p className="ll-hint mt-1" dangerouslySetInnerHTML={{ __html: t('options.sttBaseUrlDesc') }} />
+                          </Field>
+                          <Field label={t('options.apiKey')}>
+                            <input type="password" value={stt.apiKey || ''} onChange={(e) => updateSttProvider(stt.id, { apiKey: e.target.value })} placeholder="sk-…" className="input font-mono w-full" />
+                          </Field>
+                          <Field label={t('options.model')}>
+                            {/* Plain text input: ModelPicker lists chat models via
+                                /models, which pure-STT gateways may not serve. */}
+                            <input
+                              type="text"
+                              value={stt.model || ''}
+                              onChange={(e) => updateSttProvider(stt.id, { model: e.target.value })}
+                              placeholder="whisper-1"
+                              className="input font-mono w-full"
+                            />
+                            <p className="ll-hint mt-1" dangerouslySetInnerHTML={{ __html: t('options.sttModelDesc') }} />
+                          </Field>
+                          <div className="flex items-center gap-3 pt-1 flex-wrap">
+                            <button onClick={() => void handleVerifyStt(stt)} disabled={verifyingStt === stt.id} className="px-3 py-1.5 border border-blue-200 bg-blue-50 rounded-lg text-xs text-blue-600 hover:bg-blue-100 disabled:opacity-50 transition-colors">
+                              {verifyingStt === stt.id ? t('options.verifying') : t('options.verifyConfig')}
+                            </button>
+                            {!isDefault && (
+                              <button onClick={() => setDefaultSttProvider(stt.id)} className="px-3 py-1.5 text-xs text-blue-500 hover:text-blue-600">{t('options.setAsDefault')}</button>
+                            )}
+                            <button onClick={() => removeSttProvider(stt.id)} className="px-3 py-1.5 text-xs text-red-400 hover:text-red-500 ml-auto">{t('options.remove')}</button>
+                          </div>
+                          {sttVerifyResults[stt.id] && (
+                            <span className={`text-xs font-medium pt-1 ${sttVerifyResults[stt.id].ok ? 'text-green-600' : 'text-red-500'}`}>{sttVerifyResults[stt.id].msg}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Section>
+
             {/* Translation cache — immediate actions, not part of the settings form */}
             <Section id="cache" registerRef={registerSection} title={t('options.cache')}>
               <p className="ll-hint mb-4">{t('options.cacheDesc')}</p>
@@ -953,6 +1128,52 @@ function AddProviderMenu({ onAdd }: { onAdd: (presetKey: string) => void }) {
               className="w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2 transition-colors"
             >
               <span className="text-gray-400 shrink-0"><ProviderIcon type={preset.type} baseUrl={preset.baseUrl} size={14} /></span>
+              {preset.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Add-menu for speech-to-text providers. Lists the Whisper-compatible presets
+ * (OpenAI + the generic OpenAI-compatible entry for self-hosted gateways).
+ * The generic icon stands in for the protocol — the card header itself picks
+ * up the vendor glyph from the base URL once filled in.
+ */
+function AddSttProviderMenu({ onAdd }: { onAdd: (presetKey: string) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="text-sm text-blue-500 hover:text-blue-600 font-medium"
+      >
+        {t('options.addSttProvider')}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-md border border-gray-200 py-1 w-48 z-10">
+          {Object.entries(STT_PROVIDER_PRESETS).map(([key, preset]) => (
+            <button
+              key={key}
+              onClick={() => { onAdd(key); setOpen(false); }}
+              className="w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2 transition-colors"
+            >
+              <span className="text-gray-400 shrink-0"><ProviderIcon type="openai-compat" baseUrl={preset.baseUrl} size={14} /></span>
               {preset.name}
             </button>
           ))}

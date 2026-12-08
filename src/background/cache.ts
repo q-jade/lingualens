@@ -1,7 +1,16 @@
-import type { CacheStats, TranslateResult } from '../shared/types';
+import type { CacheStats } from '../shared/types';
+
+/**
+ * Cached payloads are generic: text/image translation store a
+ * `TranslateResult`, audio transcription a `TranscribeResult`. Both carry a
+ * `cached` flag, which `getCached` overwrites to true on the way out.
+ */
+export interface Cacheable {
+  cached: boolean;
+}
 
 interface CacheEntry {
-  result: TranslateResult;
+  result: Cacheable;
   accessedAt: number;
 }
 
@@ -113,13 +122,13 @@ function evict(cache: Map<string, CacheEntry>): void {
   }
 }
 
-export async function getCached(
+export async function getCached<T extends Cacheable>(
   text: string,
   sourceLang: string,
   targetLang: string,
   providerId: string,
   promptTag: string,
-): Promise<TranslateResult | null> {
+): Promise<T | null> {
   const cache = await getMemoryCache();
   const key = makeKey(text, sourceLang, targetLang, providerId, promptTag);
   const entry = cache.get(key);
@@ -128,15 +137,15 @@ export async function getCached(
   entry.accessedAt = Date.now();
   schedulePersist();
 
-  return { ...entry.result, cached: true };
+  return { ...entry.result, cached: true } as T;
 }
 
-export async function setCache(
+export async function setCache<T extends Cacheable>(
   text: string,
   sourceLang: string,
   targetLang: string,
   providerId: string,
-  result: TranslateResult,
+  result: T,
   promptTag: string,
 ): Promise<void> {
   const cache = await getMemoryCache();

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AppSettings, MessageResponse, RoutedSidepanelSelection } from '../../shared/types';
+import type { AppSettings, MessageResponse, RoutedSidepanelSelection, TranscribeResult, TranscriptSegment } from '../../shared/types';
 import { SUPPORTED_LANGUAGES } from '../../shared/constants';
 import { getTranslatorLanguages, setTranslatorLanguages, subscribeTranslatorLanguages } from '../../shared/translator-languages';
 import { ProviderPicker } from '../../shared/ProviderPicker';
@@ -8,6 +8,7 @@ import { CopyButton } from '../../shared/CopyButton';
 import { shortcutLabel } from '../../shared/shortcut';
 import { startImageStreamTranslate, startStreamTranslate } from '../../shared/stream-translate';
 import { blobToDataUrl, downscaleImageBlob, fetchImageAsDataUrl, MAX_IMAGE_BYTES } from '../../shared/image-data';
+import { AUDIO_FILE_EXTENSION, formatDuration, MAX_AUDIO_BYTES, readAudioDuration, sha256Hex, sniffAudioMimeFromBytes } from '../../shared/audio-data';
 import { NO_TEXT_IN_IMAGE, visibleImageStreamText } from '../../shared/image-translation';
 
 interface HistoryEntry {
@@ -19,7 +20,7 @@ interface HistoryEntry {
   timestamp: number;
 }
 
-type InputMode = 'text' | 'image';
+type InputMode = 'text' | 'image' | 'audio';
 
 /** An image loaded from a file, the clipboard, or a web URL. */
 interface LoadedImage {
@@ -32,6 +33,19 @@ interface LoadedImage {
   height: number;
 }
 
+/** An audio file loaded from disk or the clipboard. */
+interface LoadedAudio {
+  /** Encoded bytes — the transcription payload. */
+  dataUrl: string;
+  name: string;
+  /** Sniffed container MIME, sent as the multipart part's type. */
+  mimeType: string;
+  /** SHA-256 of the file bytes — the transcription cache identity. */
+  sha256: string;
+  /** Seconds; 0 when the probe failed (display metadata only). */
+  duration: number;
+}
+
 const ERROR_KEYS: Record<string, string> = {
   NO_PROVIDER: 'sidepanel.noProvider',
   TRANSLATION_FAILED: 'sidepanel.translationFailed',
@@ -40,6 +54,10 @@ const ERROR_KEYS: Record<string, string> = {
   NOT_AN_IMAGE: 'sidepanel.notAnImage',
   IMAGE_TOO_LARGE: 'sidepanel.imageTooLarge',
   IMAGE_READ_FAILED: 'sidepanel.imageReadFailed',
+  NO_STT_PROVIDER: 'sidepanel.noSttProvider',
+  STT_FAILED: 'sidepanel.transcriptionFailed',
+  AUDIO_READ_FAILED: 'sidepanel.audioReadFailed',
+  AUDIO_TOO_LARGE: 'sidepanel.audioTooLarge',
 };
 
 /**
@@ -67,6 +85,8 @@ function isConsumableFile(file: File): boolean {
   return (
     file.type.startsWith('image/') ||
     IMAGE_FILE_EXTENSION.test(file.name) ||
+    file.type.startsWith('audio/') ||
+    AUDIO_FILE_EXTENSION.test(file.name) ||
     file.type.startsWith('text/') ||
     file.type === 'application/json' ||
     TEXT_FILE_EXTENSION.test(file.name)
@@ -130,6 +150,13 @@ export function App() {
    * provider has been contacted, so `translating` stays false throughout.
    */
   const [loadingImage, setLoadingImage] = useState(false);
+  const [audio, setAudio] = useState<LoadedAudio | null>(null);
+  /** Reading/hashing an audio file into `audio` — source-side, like loadingImage. */
+  const [loadingAudio, setLoadingAudio] = useState(false);
+  /** A transcription request is in flight (before the translation stream starts). */
+  const [transcribing, setTranscribing] = useState(false);
+  /** Transcript of the last successful transcription; null until one arrives. */
+  const [transcript, setTranscript] = useState<TranscriptSegment[] | null>(null);
   /** Source-side failure (bad file, oversized, unreadable) — not a translation error. */
   const [sourceError, setSourceError] = useState<string | null>(null);
   /** True while a file or URL is dragged over the panel. */
@@ -229,6 +256,12 @@ export function App() {
     text: string,
     explicitSourceLang?: string,
     explicitTargetLang?: string,
+    /**
+     * Audio transcripts skip the history: like image translations, the source
+     * is a file rather than user text, and a multi-paragraph transcript would
+     * dominate the history list.
+     */
+    skipHistory?: boolean,
   ) => {
     const trimmed = text.trim();
     const srcLang = explicitSourceLang || sourceLangRef.current;
@@ -255,6 +288,8 @@ export function App() {
           setTranslation(result.translated);
           setTranslating(false);
           cancelStreamRef.current = null;
+
+          if (skipHistory) return;
 
           const entry: HistoryEntry = {
             id: Date.now(),
@@ -299,6 +334,7 @@ export function App() {
     setTranslating(false);
     setTranslation('');
     setError(null);
+    setTranscript(null);
   };
 
   const switchInputMode = (next: InputMode) => {
@@ -357,6 +393,45 @@ export function App() {
     }
   };
 
+  const loadAudioFile = async (file: File) => {
+    setSourceError(null);
+    if (file.size > MAX_AUDIO_BYTES) {
+      setSourceError(t('sidepanel.audioTooLarge'));
+      return;
+    }
+    setLoadingAudio(true);
+    try {
+      // One ArrayBuffer read feeds both the hash (cache identity) and the
+      // magic-byte sniff (container identity — `file.type` is not trusted,
+      // same rule as images).
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const sniffed = sniffAudioMimeFromBytes(bytes);
+      if (!sniffed) {
+        setSourceError(t('sidepanel.notAnAudio'));
+        return;
+      }
+      const [sha256, dataUrl] = await Promise.all([
+        sha256Hex(bytes),
+        blobToDataUrl(file),
+      ]);
+      // Display metadata only — a failed probe yields 0 and is not an error.
+      const duration = await readAudioDuration(dataUrl);
+      switchInputMode('audio');
+      resetResult();
+      setAudio({
+        dataUrl,
+        name: file.name || t('sidepanel.modeAudio'),
+        mimeType: sniffed,
+        sha256,
+        duration,
+      });
+    } catch {
+      setSourceError(t('sidepanel.audioReadFailed'));
+    } finally {
+      setLoadingAudio(false);
+    }
+  };
+
   const loadTextFile = async (file: File) => {
     setSourceError(null);
     if (file.size > MAX_TEXT_BYTES) {
@@ -374,14 +449,16 @@ export function App() {
     }
   };
 
-  /** Route a dropped/selected file by type: image → image mode, text → input box. */
+  /** Route a dropped/selected file by type: image → image mode, audio → audio mode, text → input box. */
   const handleFile = (file: File) => {
     const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSION.test(file.name);
+    const isAudio = file.type.startsWith('audio/') || AUDIO_FILE_EXTENSION.test(file.name);
     const isText =
       file.type.startsWith('text/') ||
       file.type === 'application/json' ||
       TEXT_FILE_EXTENSION.test(file.name);
     if (isImage) void loadImageFile(file);
+    else if (isAudio) void loadAudioFile(file);
     else if (isText) void loadTextFile(file);
     else setSourceError(t('sidepanel.unsupportedFile'));
   };
@@ -390,6 +467,12 @@ export function App() {
     resetResult();
     setSourceError(null);
     setImage(null);
+  };
+
+  const clearAudio = () => {
+    resetResult();
+    setSourceError(null);
+    setAudio(null);
   };
 
   /**
@@ -421,17 +504,18 @@ export function App() {
       const data = event.clipboardData;
       if (!data) return;
       for (const item of Array.from(data.items)) {
-        if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+        if (item.kind !== 'file') continue;
+        if (!item.type.startsWith('image/') && !item.type.startsWith('audio/')) continue;
         const file = item.getAsFile();
         if (!file) continue;
         event.preventDefault();
         dropActionsRef.current.file(file);
         return;
       }
-      // No image on the clipboard. In image mode there is no textarea to
-      // receive the text, so the paste would be silently swallowed — hand it
-      // to the text input instead (the two modes are one surface).
-      if (inputModeRef.current !== 'image') return;
+      // No image/audio on the clipboard. In those modes there is no textarea
+      // to receive the text, so the paste would be silently swallowed — hand
+      // it to the text input instead (the modes are one surface).
+      if (inputModeRef.current === 'text') return;
       const text = data.getData('text/plain');
       if (!text.trim()) return;
       event.preventDefault();
@@ -558,12 +642,69 @@ export function App() {
   };
 
   /**
-   * Translate whatever the source holds. Both modes share the result area and
+   * Transcribe the loaded audio, then translate the transcript. Two stages,
+   * two providers: the STT provider (one-shot message — the Whisper protocol
+   * has no streaming here) produces the transcript, which then flows through
+   * the regular streaming text pipeline, so the translation half is literally
+   * `translateText` — history, cancel semantics and streaming included.
+   */
+  const translateAudio = async () => {
+    if (!audio) return;
+    const srcLang = sourceLangRef.current;
+    const dstLang = targetLangRef.current;
+    if (!srcLang || !dstLang) return;
+
+    cancelStreamRef.current?.();
+    cancelStreamRef.current = null;
+    setTranscribing(true);
+    setError(null);
+    setTranslation('');
+    setTranscript(null);
+
+    let result: TranscribeResult;
+    try {
+      const res: MessageResponse<TranscribeResult> = await browser.runtime.sendMessage({
+        type: 'TRANSCRIBE_AUDIO',
+        payload: {
+          audio: audio.dataUrl,
+          mimeType: audio.mimeType,
+          cacheKey: audio.sha256,
+          // 'auto' means "let the ASR model detect" — send nothing.
+          language: srcLang === 'auto' ? undefined : srcLang,
+        },
+      });
+      if (!res?.success) {
+        setError(translateError(res?.error));
+        return;
+      }
+      result = res.data;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('sidepanel.transcriptionFailed'));
+      return;
+    } finally {
+      setTranscribing(false);
+    }
+
+    if (!result.text.trim()) {
+      // Silence / no speech: a valid result, not an error — but there is
+      // nothing to translate.
+      setTranscript([]);
+      setTranslation(t('sidepanel.noSpeechInAudio'));
+      return;
+    }
+    setTranscript(result.segments);
+    // The transcript is now plain text: reuse the streaming translation path.
+    translateText(result.text, srcLang, dstLang, true);
+  };
+
+  /**
+   * Translate whatever the source holds. All modes share the result area and
    * the cancel slot, so a switch between them supersedes the previous request
    * (see resetResult).
    */
   const handleTranslate = () => {
     if (inputMode === 'image') translateImage();
+    else if (inputMode === 'audio') void translateAudio();
     else void translateText(sourceText);
   };
 
@@ -661,9 +802,10 @@ export function App() {
   }, []);
 
   const swapLanguages = () => {
-    // Swap exchanges the source and result TEXT. Image mode has no source text
-    // to exchange, so it is disabled there (see the button's `disabled`).
-    if (!langsReady || sourceLang === 'auto' || inputMode === 'image') return;
+    // Swap exchanges the source and result TEXT. Image and audio modes have no
+    // source text to exchange, so it is disabled there (see the button's
+    // `disabled`).
+    if (!langsReady || sourceLang === 'auto' || inputMode !== 'text') return;
     // The swap overwrites the result area — a still-running stream would
     // append its late chunks onto the swapped text. Kill it first.
     cancelStreamRef.current?.();
@@ -735,7 +877,7 @@ export function App() {
         </select>
         <button
           onClick={swapLanguages}
-          disabled={!langsReady || sourceLang === 'auto' || inputMode === 'image'}
+          disabled={!langsReady || sourceLang === 'auto' || inputMode !== 'text'}
           className="p-1 text-gray-400 hover:text-blue-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           title={t('sidepanel.swapLanguages')}
           aria-label={t('sidepanel.swapLanguages')}
@@ -772,6 +914,20 @@ export function App() {
         </div>
       )}
 
+      {/* No-STT-provider guidance — only relevant while audio mode is showing */}
+      {settings && inputMode === 'audio' && settings.sttProviders.filter((p) => p.enabled).length === 0 && (
+        <div className="px-3 py-2 bg-amber-50 border-b border-amber-100 text-xs text-amber-700 flex items-center gap-2">
+          <span className="flex-1">{t('sidepanel.noSttProvider')}</span>
+          <button
+            type="button"
+            onClick={() => browser.runtime.openOptionsPage()}
+            className="font-medium text-amber-800 hover:underline shrink-0"
+          >
+            {t('sidepanel.settings')}
+          </button>
+        </div>
+      )}
+
       {/* Main content */}
       <div ref={contentRef} className="flex-1 flex flex-col overflow-hidden">
         {showHistory ? (
@@ -784,7 +940,7 @@ export function App() {
                   also changes implicitly when a file is pasted or dropped. */}
               <div className="side-mode-bar">
                 <div className="side-seg" role="group" aria-label={t('sidepanel.inputMode')}>
-                  {(['text', 'image'] as InputMode[]).map((m) => (
+                  {(['text', 'image', 'audio'] as InputMode[]).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -792,7 +948,11 @@ export function App() {
                       onClick={() => switchInputMode(m)}
                       className={`side-seg-item ${inputMode === m ? 'side-seg-item-active' : ''}`}
                     >
-                      {m === 'text' ? t('sidepanel.modeText') : t('sidepanel.modeImage')}
+                      {m === 'text'
+                        ? t('sidepanel.modeText')
+                        : m === 'image'
+                          ? t('sidepanel.modeImage')
+                          : t('sidepanel.modeAudio')}
                     </button>
                   ))}
                 </div>
@@ -821,7 +981,7 @@ export function App() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*,text/plain,.txt,.md,.markdown,.json,.csv,.tsv,.log,.srt,.vtt,.yaml,.yml"
+                accept="image/*,audio/*,text/plain,.txt,.md,.markdown,.json,.csv,.tsv,.log,.srt,.vtt,.yaml,.yml"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -837,37 +997,66 @@ export function App() {
                   value={sourceText}
                   onChange={(e) => setSourceText(e.target.value)}
                   placeholder={t('sidepanel.placeholder')}
-                  // Ctrl/Cmd+Enter is handled at the document level so both
+                  // Ctrl/Cmd+Enter is handled at the document level so all
                   // modes share one shortcut implementation.
                   className="flex-1 w-full px-4 py-3 text-sm resize-none focus:outline-none"
                 />
-              ) : loadingImage ? (
+              ) : inputMode === 'image' ? (
+                loadingImage ? (
+                  <div className="flex flex-1 items-center justify-center gap-2 text-sm text-gray-400">
+                    <span className="ll-spinner" />
+                    {t('sidepanel.imageLoading')}
+                  </div>
+                ) : image ? (
+                  <div className="side-image-preview">
+                    <img src={image.dataUrl} alt="" draggable={false} />
+                  </div>
+                ) : (
+                  // Clicking both opens the picker and gives the panel document
+                  // keyboard focus, which Chrome does not do when the side panel
+                  // opens — without that first click a Ctrl+V would be lost
+                  // (crbug.com/40896667).
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`side-drop ${dragging ? 'side-drop-active' : ''}`}
+                  >
+                    <svg className="w-6 h-6 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="9" cy="9" r="2" />
+                      <path d="m21 15-4.586-4.586a2 2 0 0 0-2.828 0L3 21" />
+                    </svg>
+                    <span>{t('sidepanel.imageEmptyHint')}</span>
+                    <span className="text-[calc(var(--ll-u)*11)] text-gray-400">
+                      {t('sidepanel.imageEmptySubhint')}
+                    </span>
+                  </button>
+                )
+              ) : loadingAudio ? (
                 <div className="flex flex-1 items-center justify-center gap-2 text-sm text-gray-400">
                   <span className="ll-spinner" />
-                  {t('sidepanel.imageLoading')}
+                  {t('sidepanel.audioLoading')}
                 </div>
-              ) : image ? (
-                <div className="side-image-preview">
-                  <img src={image.dataUrl} alt="" draggable={false} />
+              ) : audio ? (
+                <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-4">
+                  {/* Native player: scrubbing a long transcript back to its
+                      audio is the whole point of keeping the element. */}
+                  <audio controls src={audio.dataUrl} className="w-full" />
                 </div>
               ) : (
-                // Clicking both opens the picker and gives the panel document
-                // keyboard focus, which Chrome does not do when the side panel
-                // opens — without that first click a Ctrl+V would be lost
-                // (crbug.com/40896667).
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className={`side-drop ${dragging ? 'side-drop-active' : ''}`}
                 >
                   <svg className="w-6 h-6 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="3" width="18" height="18" rx="2" />
-                    <circle cx="9" cy="9" r="2" />
-                    <path d="m21 15-4.586-4.586a2 2 0 0 0-2.828 0L3 21" />
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" x2="12" y1="19" y2="22" />
                   </svg>
-                  <span>{t('sidepanel.imageEmptyHint')}</span>
+                  <span>{t('sidepanel.audioEmptyHint')}</span>
                   <span className="text-[calc(var(--ll-u)*11)] text-gray-400">
-                    {t('sidepanel.imageEmptySubhint')}
+                    {t('sidepanel.audioEmptySubhint')}
                   </span>
                 </button>
               )}
@@ -894,7 +1083,7 @@ export function App() {
                         </button>
                       )}
                     </>
-                  ) : (
+                  ) : inputMode === 'image' ? (
                     image && (
                       <>
                         <span className="text-[calc(var(--ll-u)*10)] text-gray-400 truncate">
@@ -911,19 +1100,45 @@ export function App() {
                         </button>
                       </>
                     )
+                  ) : (
+                    audio && (
+                      <>
+                        <span className="text-[calc(var(--ll-u)*10)] text-gray-400 truncate">
+                          {audio.name}
+                          {audio.duration ? ` · ${formatDuration(audio.duration)}` : ''}
+                        </span>
+                        <button
+                          onClick={clearAudio}
+                          className="shrink-0 text-[calc(var(--ll-u)*10)] text-gray-400 hover:text-red-400 transition-colors"
+                        >
+                          {t('sidepanel.clear')}
+                        </button>
+                      </>
+                    )
                   )}
                 </div>
                 <button
                   onClick={handleTranslate}
                   disabled={
                     translating ||
+                    transcribing ||
                     loadingImage ||
+                    loadingAudio ||
                     !langsReady ||
-                    (inputMode === 'text' ? !sourceText.trim() : !image)
+                    (inputMode === 'text'
+                      ? !sourceText.trim()
+                      : inputMode === 'image'
+                        ? !image
+                        : !audio)
                   }
                   className="ll-btn-primary ll-btn-sm shrink-0"
                 >
-                  {translating ? (
+                  {transcribing ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="ll-spinner-light" />
+                      {t('sidepanel.transcribing')}
+                    </span>
+                  ) : translating ? (
                     <span className="flex items-center gap-1.5">
                       <span className="ll-spinner-light" />
                       {t('sidepanel.translating')}
@@ -946,6 +1161,36 @@ export function App() {
               {error && <div className="ll-error px-4 py-3 text-sm">{error}</div>}
               {!error && (
                 <div className="flex-1 overflow-y-auto px-4 py-3 bg-gray-50/60">
+                  {/* Transcript of the audio mode — the source text the
+                      translation below is being produced from. Timestamps
+                      render only when the STT backend provided them
+                      (verbose_json); otherwise segments are plain paragraphs. */}
+                  {transcript && transcript.length > 0 && (
+                    <div className="mb-3 pb-3 border-b border-gray-200">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="text-[calc(var(--ll-u)*10)] font-medium text-gray-400 uppercase tracking-wide">
+                          {t('sidepanel.transcriptLabel')}
+                        </span>
+                        <CopyButton
+                          text={transcript.map((s) => s.text).join('\n')}
+                          label={t('sidepanel.copy')}
+                          className="text-[calc(var(--ll-u)*10)] text-gray-400 hover:text-blue-500"
+                        />
+                      </div>
+                      <div className="max-h-40 overflow-y-auto space-y-1">
+                        {transcript.map((seg, i) => (
+                          <p key={i} className="text-[calc(var(--ll-u)*11)] text-gray-500 leading-relaxed">
+                            {typeof seg.start === 'number' && (
+                              <span className="tabular-nums text-gray-400 mr-1.5">
+                                [{formatDuration(seg.start)}]
+                              </span>
+                            )}
+                            {seg.text}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {/* Translation takes precedence over the spinner: with
                       streaming, chunks arrive while `translating` is still
                       true — hiding the text behind the spinner would defeat
@@ -954,6 +1199,11 @@ export function App() {
                       translate button's spinner signals the ongoing work. */}
                   {translation ? (
                     <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{translation}</p>
+                  ) : transcribing ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-400">
+                      <span className="ll-spinner" />
+                      {t('sidepanel.transcribing')}
+                    </div>
                   ) : translating ? (
                     <div className="flex items-center gap-2 text-sm text-gray-400">
                       <span className="ll-spinner" />

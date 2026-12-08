@@ -12,11 +12,12 @@ LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. 
 
 - **Selection translation** — Select text on any page; a floating trigger appears. Choose from four trigger modes: icon, instant, modifier key, or off. Right-click **Translate** or use the keyboard shortcut for one-step translation. Pin the panel to translate multiple selections without reopening. Switch providers or the target language — with instant re-translation — directly from the panel.
 - **Image translation** — Select an image or right-click it to translate its text with a vision-capable LLM. The side panel also takes a pasted, dragged, or opened image. See [Image translation](#image-translation) for setup and usage.
+- **Audio translation** — Open or drop an audio file in the side panel: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
 - **Full-page translation** — Inject bilingual translations inline while preserving layout. Choose **Quality** (larger chunks, better context) or **Speed** (smaller chunks, faster updates) in settings.
 - **Multiple providers** — Ollama, LM Studio, OpenAI-compatible APIs, OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Qwen, MiniMax, NVIDIA. Switch provider from any UI surface — popup, side panel, or the translation panel itself.
 - **Provider fallback** — If the default provider fails, try the next configured provider in order.
 - **Translation cache** — Repeated text is served from an in-memory cache with debounced persistence. Settings shows the current cache size and storage usage, with a button to clear it.
-- **Popup & side panel** — Quick translate from the toolbar popup; open the side panel (Chrome 114+) for a larger UI with text or image input, session history, back navigation, and draggable layout.
+- **Popup & side panel** — Quick translate from the toolbar popup; open the side panel (Chrome 114+) for a larger UI with text, image, or audio input, session history, back navigation, and draggable layout.
 - **LLM tuning** — Custom system prompt template (with built-in starter templates) plus an additional prompt for selection, popup, and side-panel translations (e.g. a dictionary-style template for single words), both overridable per provider; optional **disable thinking** for models that emit chain-of-thought (faster, cleaner output).
 
 ## Browser support
@@ -99,6 +100,14 @@ Mixed selections (text + image) prefer the image. Image translation follows the 
 
 The side panel accepts images directly too: paste one, drag one in from a web page, or open a local file. Text works the same way — paste or drag it into the text box, or open a text file from disk. See [Popup & side panel](#popup--side-panel).
 
+### Audio translation
+
+1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, or any Whisper-compatible endpoint such as a self-hosted [speaches](https://github.com/fedirz/speaches) server).
+2. In the side panel, switch to **Audio** and open or drop an audio file (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
+3. Click **Translate**: the file is transcribed first, then the transcript is translated like any other text — both are shown, with timestamps when the transcription service provides them.
+
+Transcription and translation are independent: any speech-to-text endpoint can be combined with any translation provider. Transcripts are cached like translations, keyed by the file content.
+
 ### Full-page translation
 
 - **Popup:** **Translate This Page**
@@ -110,7 +119,7 @@ Use the on-page status bar to stop or restore the original text.
 ### Popup & side panel
 
 - **Popup** — Enter text, pick target language, translate. Link to **Settings** and **Translate This Page**. Text only; image translation lives in the side panel.
-- **Side panel** — Click **Side panel** in the popup (Chrome 114+). Switch the source between **Text** and **Image**; each mode keeps its own input. Both accept a paste, a drag, or a file: images load as an image, text and text files fill the text box. Recent text translations are stored locally as history; images are not.
+- **Side panel** — Click **Side panel** in the popup (Chrome 114+). Switch the source between **Text**, **Image**, and **Audio**; each mode keeps its own input. All accept a paste, a drag, or a file: images load as an image, audio files as audio, text and text files fill the text box. Recent text translations are stored locally as history; images and audio are not.
 
 ### Selection trigger modes
 
@@ -165,6 +174,7 @@ If shortcuts do nothing, open your browser’s extension shortcut settings and a
 - **Disable thinking** (LLM providers) — Reduces reasoning output for faster translation (on by default for Ollama/LM Studio).
 - **Image support** (LLM providers) — The provider accepts images for image translation (on by default; turn off for text-only models). Requires a vision-capable model.
 - **Convert image formats** (LLM providers with image support) — Sends images as PNG or JPEG instead of their original format. Turn it on when the backend cannot decode formats such as WebP; lossless or transparent images become PNG, the rest JPEG. Off by default.
+- **Speech-to-Text Providers** — Providers for the side panel's audio mode, separate from the translation providers. Any endpoint with the Whisper-compatible `/audio/transcriptions` API works (OpenAI, self-hosted servers). One provider is used at a time (**Set as default**).
 - **Translation cache** — Shows the cached entry count and storage used. **Clear Cache** (confirmed) removes every entry so the same text can be requested from the provider again.
 
 API keys and settings are stored in **`browser.storage.local`** on your device only; they are not sent to LinguaLens servers (there are none).
@@ -208,6 +218,7 @@ LinguaLens does not run its own translation servers; text is sent only to provid
 - Very large pages may take time and many API calls when using full-page translation.
 - Image translation needs a vision-capable model; text-only models return an error. Images over 20 MB are rejected; other images may be downscaled to a 1568 px long edge before being sent to the provider as base64. Page-scoped `blob:` URLs and images behind hotlink protection may fail to load.
 - Some backends cannot decode WebP. LM Studio needs `ffmpeg` and `ffprobe` on its `PATH` for that; alternatively turn on **Convert image formats** for the provider.
+- Audio translation accepts files up to 25 MB (roughly 25 minutes of speech); longer recordings need client-side segmentation, which is not implemented yet. Timestamped transcripts require a transcription service that supports OpenAI's `verbose_json` response format.
 - Small translation-only models may occasionally translate parts of a long system prompt instead of your text. Use the **Compact (small models)** or **Dedicated (translation models)** prompt template for such providers.
 - Firefox build uses Manifest V2; feature parity with Chrome is not guaranteed (no side panel).
 - Side panel requires Chromium 114+.
