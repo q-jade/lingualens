@@ -1,0 +1,43 @@
+/**
+ * Per-vendor request quirks for speech-to-text endpoints — the STT counterpart
+ * of `thinking.ts`. The brand is derived from the base URL (never stored), so a
+ * hand-entered URL gets the same treatment as a preset.
+ *
+ * The default is OPTIMISTIC: assume the endpoint is a faithful
+ * Whisper-compatible implementation and send every optional field. Only brands
+ * whose published API is known to lack a field are listed here. Unknown
+ * self-hosted gateways therefore keep working, and a gateway that rejects an
+ * optional field is still covered by the runtime downgrade in
+ * `handleTranscribeAudio` (400/422 → retry without `response_format`).
+ *
+ * Deliberately minimal — this table grows only when a real backend needs it.
+ * Duration limits are NOT modelled: a server-side rejection carries the actual
+ * limit in its message, which is more trustworthy than a copy of the docs that
+ * can go stale. Client-side segmentation will lift the need anyway.
+ */
+import { getProviderBrand } from '../shared/provider-brand';
+
+export interface SttDialect {
+  /** Endpoint accepts `response_format: verbose_json` (segment timestamps). */
+  supportsVerboseJson: boolean;
+  /** Endpoint accepts a `language` hint. */
+  supportsLanguage: boolean;
+}
+
+const DEFAULT_DIALECT: SttDialect = {
+  supportsVerboseJson: true,
+  supportsLanguage: true,
+};
+
+export function getSttDialect(baseUrl: string): SttDialect {
+  const brand = getProviderBrand(baseUrl);
+
+  // GLM-ASR-2512 (`/paas/v4/audio/transcriptions`) documents only `file`,
+  // `file_base64`, `model`, `prompt`, `hotwords`, `stream`, `request_id` and
+  // `user_id`; both optional fields are suppressed up front.
+  if (brand === 'zhipu') {
+    return { supportsVerboseJson: false, supportsLanguage: false };
+  }
+
+  return DEFAULT_DIALECT;
+}

@@ -192,9 +192,14 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
 /**
  * Presets for the speech-to-text provider list — independent of
  * PROVIDER_PRESETS because STT is a parallel provider family (see
- * SttProviderConfig). Only Whisper-compatible endpoints: OpenAI itself and
- * the generic preset that doubles as the self-hosted gateway entry
- * (speaches, vLLM, Xinference…).
+ * SttProviderConfig). Whisper-compatible endpoints only: OpenAI, the two
+ * Zhipu platforms' GLM-ASR, and the generic preset that doubles as the
+ * self-hosted gateway entry (speaches, vLLM, Xinference…).
+ *
+ * GLM-ASR-2512 caps uploads at 25 MB AND 30 seconds of audio, so it is only
+ * useful for short clips until client-side segmentation lands; the server
+ * reports the limit itself when a longer file is sent. Its API also lacks the
+ * optional `language` / `response_format` fields — see `stt-dialect.ts`.
  */
 export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' | 'enabled'>> = {
   openai: {
@@ -202,6 +207,18 @@ export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' |
     name: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     model: 'whisper-1',
+  },
+  bigmodel: {
+    protocol: 'openai-audio',
+    name: 'BigModel',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    model: 'glm-asr-2512',
+  },
+  'z.ai': {
+    protocol: 'openai-audio',
+    name: 'Z.ai',
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+    model: 'glm-asr-2512',
   },
   'openai-compat': {
     protocol: 'openai-audio',

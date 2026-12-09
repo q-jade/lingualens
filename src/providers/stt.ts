@@ -10,6 +10,7 @@
  */
 import type { SttProviderConfig, TranscribeRequest, TranscriptSegment } from '../shared/types';
 import { audioExtensionForMime, dataUrlToBlob } from '../shared/audio-data';
+import { getSttDialect } from './stt-dialect';
 
 /**
  * Marker error: the endpoint rejected the request in a way that an OPTIONAL
@@ -82,19 +83,26 @@ export class OpenAiAudioSttProvider implements SttProvider {
    * Blob is a WIRE-FORMAT detail of this protocol (multipart needs a Blob,
    * and the filename's extension is how the server identifies the container)
    * — not something the caller should have to do.
+   *
+   * Optional fields are gated by the vendor dialect: a brand known not to
+   * accept one never receives it, so the caller's optimistic `verboseJson`
+   * request degrades here instead of provoking a 400.
    */
   private async buildForm(
     request: TranscribeRequest,
     options: SttCallOptions,
   ): Promise<FormData> {
+    const dialect = getSttDialect(this.config.baseUrl);
     const audio = await dataUrlToBlob(request.audio);
     const form = new FormData();
     form.append('file', audio, `audio.${audioExtensionForMime(request.mimeType)}`);
     if (this.config.model?.trim()) form.append('model', this.config.model.trim());
-    if (request.language && request.language !== 'auto') {
+    if (dialect.supportsLanguage && request.language && request.language !== 'auto') {
       form.append('language', request.language);
     }
-    if (options.verboseJson) form.append('response_format', 'verbose_json');
+    if (dialect.supportsVerboseJson && options.verboseJson) {
+      form.append('response_format', 'verbose_json');
+    }
     return form;
   }
 

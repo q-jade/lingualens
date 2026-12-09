@@ -102,7 +102,7 @@ The side panel accepts images directly too: paste one, drag one in from a web pa
 
 ### Audio translation
 
-1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, or any Whisper-compatible endpoint such as a self-hosted [speaches](https://github.com/fedirz/speaches) server).
+1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, BigModel/Z.ai's `glm-asr-2512`, or any Whisper-compatible endpoint such as a self-hosted [speaches](https://github.com/fedirz/speaches) server).
 2. In the side panel, switch to **Audio** and open or drop an audio file (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
 3. Click **Translate**: the file is transcribed first, then the transcript is translated like any other text — both are shown, with timestamps when the transcription service provides them.
 
@@ -218,7 +218,7 @@ LinguaLens does not run its own translation servers; text is sent only to provid
 - Very large pages may take time and many API calls when using full-page translation.
 - Image translation needs a vision-capable model; text-only models return an error. Images over 20 MB are rejected; other images may be downscaled to a 1568 px long edge before being sent to the provider as base64. Page-scoped `blob:` URLs and images behind hotlink protection may fail to load.
 - Some backends cannot decode WebP. LM Studio needs `ffmpeg` and `ffprobe` on its `PATH` for that; alternatively turn on **Convert image formats** for the provider.
-- Audio translation accepts files up to 25 MB (roughly 25 minutes of speech); longer recordings need client-side segmentation, which is not implemented yet. Timestamped transcripts require a transcription service that supports OpenAI's `verbose_json` response format.
+- Audio translation accepts files up to 25 MB (roughly 25 minutes of speech); longer recordings need client-side segmentation, which is not implemented yet. Individual services may impose tighter limits — BigModel/Z.ai's GLM-ASR accepts at most 30 seconds per file. Timestamped transcripts require a transcription service that supports OpenAI's `verbose_json` response format.
 - Small translation-only models may occasionally translate parts of a long system prompt instead of your text. Use the **Compact (small models)** or **Dedicated (translation models)** prompt template for such providers.
 - Firefox build uses Manifest V2; feature parity with Chrome is not guaranteed (no side panel).
 - Side panel requires Chromium 114+.
