@@ -512,14 +512,19 @@ export function App() {
         dropActionsRef.current.file(file);
         return;
       }
-      // No image/audio on the clipboard. In those modes there is no textarea
-      // to receive the text, so the paste would be silently swallowed — hand
-      // it to the text input instead (the modes are one surface).
-      if (inputModeRef.current === 'text') return;
+      // No image/audio on the clipboard. The browser only delivers a text
+      // paste to the textarea when it actually has focus; anywhere else in
+      // text mode — and in image/audio modes, which have no textarea at all —
+      // the paste would be silently swallowed, so hand it to the text input
+      // instead (the modes are one surface).
+      if (inputModeRef.current === 'text' && event.target === textareaRef.current) return;
       const text = data.getData('text/plain');
       if (!text.trim()) return;
       event.preventDefault();
       resetResult();
+      // Reaching here means focus is NOT in the textarea (that case returned
+      // above for the browser's native paste), so the user is not editing —
+      // replace the source instead of appending to it.
       setSourceText(text);
       setInputMode('text');
       textareaRef.current?.focus();
