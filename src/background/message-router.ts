@@ -350,9 +350,10 @@ function audioCachePromptTag(config: SttProviderConfig): string {
 /**
  * Stream-health namespace for the verbose_json capability probe. Reuses the
  * streaming circuit breaker because the semantics are identical: try the
- * enhanced path, record CAPABILITY rejections only (4xx except 429 — see
+ * enhanced path, record CAPABILITY rejections only (400/422 — see
  * SttCapabilityError), downgrade after repeated failures, half-open probe
- * after the cooldown. 5xx/network errors stay transient and never downgrade.
+ * after the cooldown. Auth/routing/5xx/network errors stay transient and
+ * never downgrade.
  */
 function verboseJsonHealthKey(sttId: string): string {
   return `${sttId}:verbose-json`;
@@ -416,18 +417,13 @@ export async function handleTranscribeAudio(
     await setCache(cacheKey, 'audio', sourceLang, config.id, result, promptTag);
     return { success: true, data: result };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'STT_FAILED';
-    // Most failures arrive as `STT_FAILED:<status>:<detail>` and collapse to
-    // the bare code. A SttCapabilityError (400/422) can STILL reach here
-    // even though the inner catch consumes the verbose_json case: the
-    // no-verbose retry itself may be rejected (e.g. the server 400s on the
-    // file), and when the circuit is open the inner catch rethrows it
-    // untouched. Both mean the same thing to the UI: transcription failed.
+    // Same contract as handleTranslate/handleTranslateImage: pass the
+    // provider's raw message through (it carries the status and the server's
+    // own explanation, which the UI shows verbatim); only a non-Error
+    // throwable collapses to the bare STT_FAILED code.
     return {
       success: false,
-      error: message.startsWith('STT_FAILED') || isSttCapabilityRejection(err)
-        ? 'STT_FAILED'
-        : message,
+      error: err instanceof Error ? err.message : 'STT_FAILED',
     };
   }
 }

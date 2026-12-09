@@ -104,12 +104,19 @@ export class OpenAiAudioSttProvider implements SttProvider {
    * strict gateway) — a capability rejection recoverable by retrying with
    * fewer fields. Everything else (auth, routing, payload too large, 5xx,
    * 429) is an ordinary failure.
+   *
+   * The message follows the same convention as the translation providers
+   * (`API error ${status}: ${body}`): a raw, detailed string the router
+   * passes through untouched and the UI shows verbatim — a 401 (bad key),
+   * 413 (file too large for this server) or 415 (unsupported format) is
+   * something the user can fix. The classification travels in the error
+   * TYPE, not the text.
    */
   private failure(status: number, detail: string): Error {
-    if (status === 400 || status === 422) {
-      return new SttCapabilityError(`STT error ${status}: ${detail}`);
-    }
-    return new Error(`STT_FAILED:${status}:${detail}`);
+    const message = `STT error ${status}: ${detail}`;
+    return status === 400 || status === 422
+      ? new SttCapabilityError(message)
+      : new Error(message);
   }
 
   async transcribe(
@@ -136,7 +143,7 @@ export class OpenAiAudioSttProvider implements SttProvider {
     try {
       data = (await res.json()) as TranscriptionResponse;
     } catch {
-      throw new Error('STT_FAILED: malformed JSON response');
+      throw new Error('STT error: malformed JSON response');
     }
 
     if (Array.isArray(data.segments) && data.segments.length > 0) {
