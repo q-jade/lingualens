@@ -446,15 +446,47 @@ const GEMINI_MARK: ReactNode = (
 );
 
 /**
- * Qwen's brand mark — the hexagonal knot, from the official logo
- * (Simple Icons `qwen`, already authored on a 24×24 grid).
+ * Alibaba Cloud Bailian's brand mark — the isometric ribbon cube, traced from
+ * the official product icon (the 70×70 PNG the Bailian console serves as its
+ * logo). The source is a 30° isometric drawing on a 70 px grid; the trace fits
+ * its 61.5×69.5 content box into 24×24 and keeps the three ribbon faces as
+ * separate subpaths (top face, left face, bottom face, the last one carrying
+ * the upturned right tip).
  */
-const QWEN_MARK: ReactNode = (
+const BAILIAN_MARK: ReactNode = (
   <path
     fill="currentColor"
     stroke="none"
-    d="M23.919 14.545 20.817 9.17l1.47-2.544a.56.56 0 0 0 0-.566l-1.633-2.83a.57.57 0 0 0-.49-.283h-6.207L12.487.402a.57.57 0 0 0-.49-.284H8.732a.56.56 0 0 0-.49.284L5.139 5.775h-2.94a.56.56 0 0 0-.49.284L.077 8.887a.56.56 0 0 0 0 .567L3.18 14.83l-1.47 2.545a.56.56 0 0 0 0 .566l1.634 2.83a.57.57 0 0 0 .49.283h6.205l1.47 2.545a.57.57 0 0 0 .49.284h3.266a.57.57 0 0 0 .49-.284l3.104-5.375h2.94a.57.57 0 0 0 .49-.283l1.634-2.828a.55.55 0 0 0-.004-.568M8.733.686l1.634 2.828-1.634 2.828H21.8L20.164 9.17H7.425L5.63 6.06Zm1.306 19.801-6.205-.002 1.634-2.83h3.265L2.201 6.344h3.267q3.182 5.517 6.367 11.032zm10.124-5.66L18.53 12l-6.532 11.315-1.634-2.83c2.129-3.673 4.25-7.351 6.373-11.028h3.592l3.102 5.374z"
+    d={
+      // Top face: left corner up to the apex and down to the right corner.
+      'M1.38 6.22 L11.91 0 L22.1 5.87 L11.74 11.74 Z '
+      // Left face: hangs from the top face's lower-left edge and reaches the
+      // cube's centre with its inner facet.
+      + 'M1.38 6.22 L11.4 11.74 L6.56 14.5 L1.38 17.61 Z '
+      // Bottom face: a ribbon that hooks up at the right end and leaves the
+      // white notch that opens the cube on that side.
+      + 'M11.57 12.26 L16.92 15.37 L22.27 12.26 L22.62 17.27 L11.91 24 L1.9 18.13 Z'
+    }
   />
+);
+
+/**
+ * The Qwen AI platform's brand mark — the six-bladed star from the platform's
+ * own logo (the rounded gradient tile served at platform.qianwenai.com), with
+ * the tile dropped and the blades fitted to 24×24. Deliberately NOT the
+ * hexagonal knot of the Qwen model family: Alibaba Cloud Bailian and the Qwen
+ * AI platform are separate products, so `qianwenaiapi.com` gets this mark and
+ * `*.aliyuncs.com` gets `BAILIAN_MARK`.
+ */
+const QWEN_AI_MARK: ReactNode = (
+  <g fill="currentColor" stroke="none" transform="matrix(1.206 0 0 1.206 -4.886 -4.824)">
+    <path d="M23.32 15.5 L20.63 13.94 C20.7 13.83 20.73 13.7 20.73 13.56 L20.73 12.73 C20.73 12.45 20.59 12.2 20.35 12.06 L19.63 11.65 C19.39 11.51 19.1 11.51 18.86 11.65 L16.66 12.92 C16.42 13.06 16.27 13.31 16.27 13.58 L16.27 14.42 C16.27 14.69 16.42 14.94 16.66 15.08 L21.83 18.07 C22.07 18.21 22.36 18.21 22.6 18.07 L23.32 17.65 C23.56 17.52 23.7 17.26 23.7 16.99 L23.7 16.16 C23.7 15.88 23.56 15.63 23.32 15.49 Z" />
+    <path d="M19.95 6.68 L17.26 8.23 C17.2 8.12 17.1 8.02 16.98 7.95 L16.26 7.53 C16.03 7.4 15.73 7.4 15.5 7.53 L14.78 7.95 C14.54 8.09 14.39 8.34 14.39 8.61 L14.39 11.16 C14.39 11.43 14.54 11.69 14.78 11.83 L15.5 12.24 C15.73 12.38 16.03 12.38 16.26 12.24 L21.44 9.25 C21.68 9.11 21.82 8.86 21.82 8.59 L21.82 7.76 C21.82 7.48 21.68 7.23 21.44 7.09 L20.72 6.68 C20.48 6.54 20.19 6.54 19.95 6.68 Z" />
+    <path d="M10.63 5.18 L10.63 8.29 C10.5 8.29 10.37 8.32 10.25 8.39 L9.53 8.81 C9.29 8.95 9.15 9.2 9.15 9.47 L9.15 10.3 C9.15 10.58 9.29 10.83 9.53 10.97 L11.74 12.24 C11.97 12.38 12.26 12.38 12.5 12.24 L13.22 11.82 C13.46 11.69 13.61 11.43 13.61 11.16 L13.61 5.18 C13.61 4.91 13.46 4.66 13.22 4.52 L12.5 4.1 C12.26 3.97 11.97 3.97 11.74 4.1 L11.02 4.52 C10.78 4.66 10.63 4.91 10.63 5.18 Z" />
+    <path d="M4.68 12.51 L7.37 14.06 C7.3 14.18 7.27 14.31 7.27 14.44 L7.27 15.27 C7.27 15.55 7.41 15.8 7.65 15.94 L8.37 16.35 C8.61 16.49 8.9 16.49 9.14 16.35 L11.34 15.08 C11.58 14.94 11.73 14.69 11.73 14.42 L11.73 13.59 C11.73 13.31 11.58 13.06 11.34 12.92 L6.17 9.93 C5.93 9.8 5.64 9.8 5.4 9.93 L4.68 10.35 C4.44 10.49 4.3 10.74 4.3 11.01 L4.3 11.84 C4.3 12.12 4.44 12.37 4.68 12.51 Z" />
+    <path d="M8.05 21.33 L10.74 19.77 C10.8 19.89 10.9 19.98 11.02 20.05 L11.74 20.47 C11.97 20.6 12.26 20.6 12.5 20.47 L13.22 20.05 C13.46 19.91 13.61 19.66 13.61 19.39 L13.61 16.84 C13.61 16.57 13.46 16.31 13.22 16.18 L12.5 15.76 C12.26 15.62 11.97 15.62 11.74 15.76 L6.56 18.75 C6.32 18.89 6.18 19.14 6.18 19.41 L6.18 20.24 C6.18 20.52 6.32 20.77 6.56 20.91 L7.28 21.32 C7.52 21.46 7.81 21.46 8.05 21.32 Z" />
+    <path d="M17.37 22.82 L17.37 19.71 C17.5 19.71 17.63 19.68 17.75 19.61 L18.47 19.19 C18.71 19.06 18.85 18.8 18.85 18.53 L18.85 17.7 C18.85 17.43 18.71 17.17 18.47 17.04 L16.26 15.76 C16.03 15.62 15.74 15.62 15.5 15.76 L14.78 16.18 C14.54 16.32 14.39 16.57 14.39 16.84 L14.39 22.82 C14.39 23.09 14.54 23.35 14.78 23.48 L15.5 23.9 C15.74 24.04 16.03 24.04 16.26 23.9 L16.98 23.48 C17.22 23.35 17.37 23.09 17.37 22.82 Z" />
+  </g>
 );
 
 /**
@@ -492,7 +524,8 @@ const BRAND_MARKS: Partial<Record<ProviderBrand, ReactNode>> = {
   zhipu: ZHIPU_MARK,
   openrouter: OPENROUTER_MARK,
   gemini: GEMINI_MARK,
-  qwen: QWEN_MARK,
+  bailian: BAILIAN_MARK,
+  qwen: QWEN_AI_MARK,
   minimax: MINIMAX_MARK,
   nvidia: NVIDIA_MARK,
 };

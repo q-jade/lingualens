@@ -61,11 +61,11 @@ export function getOpenAICompatExtraBody(config: ProviderConfig): Record<string,
     return { reasoning_effort: 'minimal' };
   }
 
-  // The Qwen preset is served by the Bailian gateway, which takes a top-level
-  // `enable_thinking` boolean (not nested under `chat_template_kwargs`). It
-  // applies to hybrid-reasoning models; the default Qwen preset is one of
-  // those. Thinking-only models never read it.
-  if (brand === 'qwen') {
+  // Both Alibaba presets — Alibaba Cloud Bailian and the Qwen AI platform —
+  // take a top-level `enable_thinking` boolean (not nested under
+  // `chat_template_kwargs`). It applies to hybrid-reasoning models; the
+  // default qwen3.8-flash is one of those. Thinking-only models never read it.
+  if (brand === 'bailian' || brand === 'qwen') {
     return { enable_thinking: false };
   }
 

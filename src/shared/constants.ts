@@ -144,10 +144,21 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
     model: 'gemini-3.8-flash',
     supportsImage: true,
   },
-  qwen: {
+  // Two separate Alibaba services that both serve Qwen models. `bailian` is
+  // Alibaba Cloud Bailian (DashScope), the classic Qwen endpoint; `qwen-ai` is
+  // the Qwen AI platform (千问AI平台), a model marketplace on its own host.
+  // Keep them apart: accounts, model catalogs, and billing are independent.
+  bailian: {
     type: 'openai-compat',
-    name: 'Qwen',
+    name: 'Alibaba Cloud Bailian',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen3.8-flash',
+    supportsImage: true,
+  },
+  'qwen-ai': {
+    type: 'openai-compat',
+    name: 'Qwen AI',
+    baseUrl: 'https://maas.qianwenaiapi.com/compatible-mode/v1',
     model: 'qwen3.8-flash',
     supportsImage: true,
   },

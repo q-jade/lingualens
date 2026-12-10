@@ -4,7 +4,7 @@
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/jpmdhkgjoppnfnnebhmjjnbhpmcploec?label=Chrome%20Web%20Store)](https://chromewebstore.google.com/detail/lingualens/jpmdhkgjoppnfnnebhmjjnbhpmcploec)
 [![Edge Add-ons](https://img.shields.io/badge/dynamic/json?label=Edge%20Add-ons&prefix=v&query=%24.version&url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fbdpgakpajghfgehcdhknlcacelkgeleo)](https://microsoftedge.microsoft.com/addons/detail/bdpgakpajghfgehcdhknlcacelkgeleo)
 
-**Translate anything on the web** — with local LLMs (Ollama, LM Studio), cloud APIs (OpenAI, DeepSeek, DeepL, Google Translate, BigModel/Z.ai, OpenRouter, Google Gemini, Qwen, MiniMax, NVIDIA), or your own HTTP endpoint.
+**Translate anything on the web** — with local LLMs (Ollama, LM Studio), cloud APIs (OpenAI, DeepSeek, DeepL, Google Translate, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA), or your own HTTP endpoint.
 
 LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. It adds selection translation, full-page bilingual translation, a popup translator, and a Chrome side panel with history — all routed through a configurable provider chain with caching and automatic fallback.
 
@@ -14,7 +14,7 @@ LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. 
 - **Image translation** — Select an image or right-click it to translate its text with a vision-capable LLM. The side panel also takes a pasted, dragged, or opened image. See [Image translation](#image-translation) for setup and usage.
 - **Audio translation** — Open or drop an audio file in the side panel: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
 - **Full-page translation** — Inject bilingual translations inline while preserving layout. Choose **Quality** (larger chunks, better context) or **Speed** (smaller chunks, faster updates) in settings.
-- **Multiple providers** — Ollama, LM Studio, OpenAI-compatible APIs, OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Qwen, MiniMax, NVIDIA. Switch provider from any UI surface — popup, side panel, or the translation panel itself.
+- **Multiple providers** — Ollama, LM Studio, OpenAI-compatible APIs, OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA. Switch provider from any UI surface — popup, side panel, or the translation panel itself.
 - **Provider fallback** — If the default provider fails, try the next configured provider in order.
 - **Translation cache** — Repeated text is served from an in-memory cache with debounced persistence. Settings shows the current cache size and storage usage, with a button to clear it.
 - **Popup & side panel** — Quick translate from the toolbar popup; open the side panel (Chrome 114+) for a larger UI with text, image, or audio input, session history, back navigation, and draggable layout.
@@ -155,14 +155,15 @@ If shortcuts do nothing, open your browser’s extension shortcut settings and a
 | Z.ai (Zhipu) | Cloud | Yes | International endpoint `https://api.z.ai/api/paas/v4` |
 | OpenRouter | Cloud | Yes | Aggregator (`https://openrouter.ai/api/v1`); pick any `vendor/model` |
 | Google Gemini | Cloud | Yes | OpenAI-compatibility layer (`generativelanguage.googleapis.com/v1beta/openai`) |
-| Qwen | Cloud | Yes | Alibaba Cloud Bailian (`https://dashscope.aliyuncs.com/compatible-mode/v1`) |
+| Alibaba Cloud Bailian | Cloud | Yes | Qwen models via `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| Qwen AI | Cloud | Yes | Qwen AI platform (`https://maas.qianwenaiapi.com/compatible-mode/v1`) |
 | MiniMax | Cloud | Yes | China platform `https://api.minimax.cn/v1` |
 | MiniMax Global | Cloud | Yes | International platform `https://api.minimax.io/v1` |
 | NVIDIA | Cloud | Yes | NIM endpoint `https://integrate.api.nvidia.com/v1`; default model is text-only |
 | DeepL | Cloud | Yes | Free or Pro API base URL |
 | Google Translate | Cloud | Yes | Google Cloud Translation API |
 
-**Host permissions:** The extension manifest allows requests only to declared hosts (localhost, OpenAI, DeepSeek, BigModel/Z.ai, OpenRouter, Google Gemini, Qwen, MiniMax, NVIDIA, DeepL, Google, etc.). Custom or self-hosted API URLs outside that list may be blocked by the browser until additional permissions are granted — plan endpoints accordingly.
+**Host permissions:** The extension manifest allows requests only to declared hosts (localhost, OpenAI, DeepSeek, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA, DeepL, Google, etc.). Custom or self-hosted API URLs outside that list may be blocked by the browser until additional permissions are granted — plan endpoints accordingly.
 
 ## Settings reference
 

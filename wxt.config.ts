@@ -25,6 +25,8 @@ export default defineConfig({
       // platform is migrating to also work without a manifest change.
       'https://dashscope.aliyuncs.com/*',
       'https://*.aliyuncs.com/*',
+      // Qwen AI platform: its own API host, separate from the Bailian hosts.
+      'https://maas.qianwenaiapi.com/*',
       'https://api.openai.com/*',
       'https://api-free.deepl.com/*',
       'https://api.deepl.com/*',

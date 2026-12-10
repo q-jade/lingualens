@@ -30,7 +30,7 @@ We do not operate a central account system or cloud database for your translatio
 
 ## Third-party services
 
-When you enable a provider, your text and API credentials (if required) are sent to that third party under **their** terms and privacy policies. You are responsible for choosing providers you trust. Examples include OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Qwen, MiniMax, NVIDIA, or software you host yourself (Ollama, LM Studio, custom HTTP APIs).
+When you enable a provider, your text and API credentials (if required) are sent to that third party under **their** terms and privacy policies. You are responsible for choosing providers you trust. Examples include OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA, or software you host yourself (Ollama, LM Studio, custom HTTP APIs).
 
 LinguaLens only initiates requests you trigger through normal use (translate selection, translate page, popup, side panel, keyboard shortcuts, or context menu).
 

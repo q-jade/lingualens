@@ -21,6 +21,7 @@ export type ProviderBrand =
   | 'zhipu'
   | 'openrouter'
   | 'gemini'
+  | 'bailian'
   | 'qwen'
   | 'minimax'
   | 'nvidia';
@@ -71,7 +72,7 @@ export function getProviderBrand(baseUrl: string): ProviderBrand | null {
   // - **Exact API host**, sometimes plus a path — the parent domain is shared
   //   with unrelated services and would collide. `googleapis.com` also serves
   //   Google Translate and Vertex, and `aliyuncs.com` also serves OSS, so
-  //   Gemini pins `generativelanguage.googleapis.com` and Qwen additionally
+  //   Gemini pins `generativelanguage.googleapis.com` and Bailian additionally
   //   requires the `/compatible-mode` path. OpenAI and NVIDIA pin their API
   //   host for the same reason: `openai.com` / `nvidia.com` are marketing
   //   sites, not endpoints.
@@ -90,10 +91,17 @@ export function getProviderBrand(baseUrl: string): ProviderBrand | null {
     || isHost(host, 'minimaxi.chat')
   ) return 'minimax';
 
-  // Alibaba Cloud Bailian (Qwen) is matched by host **and** path rather than a
-  // single brand hostname, because the platform is migrating to
-  // workspace-scoped `{WorkspaceId}.{region}.maas.aliyuncs.com` URLs.
-  if (isHost(host, 'aliyuncs.com') && path.includes('/compatible-mode')) return 'qwen';
+  // Two different Alibaba platforms serve Qwen models and are NOT the same
+  // brand: the Qwen AI platform (千问AI平台) owns this dedicated API domain,
+  // so the host alone identifies it, while Alibaba Cloud Bailian (百炼) is
+  // matched below by host **and** path. Separate brands because the two have
+  // separate logos, accounts, and model catalogs.
+  if (isHost(host, 'qianwenaiapi.com')) return 'qwen';
+
+  // Alibaba Cloud Bailian is matched by host **and** path rather than a single
+  // brand hostname, because the platform is migrating to workspace-scoped
+  // `{WorkspaceId}.{region}.maas.aliyuncs.com` URLs.
+  if (isHost(host, 'aliyuncs.com') && path.includes('/compatible-mode')) return 'bailian';
 
   return null;
 }
