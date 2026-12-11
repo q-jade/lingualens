@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- Audio translation in the side panel: open or drop an audio file, transcribe it with a speech-to-text provider (OpenAI, BigModel/Z.ai, MiniMax, or any endpoint serving OpenAI's audio transcription API), then translate the transcript with your regular providers. Speech-to-text providers are configured separately under Settings → Speech-to-Text Providers.
+- Audio translation in the side panel: open or drop an audio file, transcribe it with a speech-to-text provider (OpenAI, BigModel/Z.ai, MiniMax, a local speaches server, or any endpoint serving OpenAI's audio transcription API), then translate the transcript with your regular providers. Speech-to-text providers are configured separately under Settings → Speech-to-Text Providers.
 - A Qwen AI preset for the Qwen AI platform, separate from the existing Alibaba Cloud Bailian preset (formerly labeled Qwen).
 
 ## [0.14.0] - 2026-11-30

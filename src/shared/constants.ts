@@ -204,8 +204,9 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
  * Presets for the speech-to-text provider list — independent of
  * PROVIDER_PRESETS because STT is a parallel provider family (see
  * SttProviderConfig). Two wire protocols: the OpenAI-compatible
- * `/audio/transcriptions` endpoint (OpenAI, Zhipu, self-hosted gateways such
- * as speaches/vLLM/Xinference) and MiniMax's own `/speech_to_text`.
+ * `/audio/transcriptions` endpoint (OpenAI, Zhipu, self-hosted speaches) and
+ * MiniMax's own `/speech_to_text`. The generic OpenAI-compatible entry covers
+ * any other self-hosted gateway (vLLM, Xinference…).
  *
  * Per-service upload limits differ and are enforced server-side, which reports
  * the real limit in its error message: GLM-ASR-2512 takes at most 25 MB / 30 s,
@@ -213,6 +214,22 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
  * the need for the shorter caps.
  */
 export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' | 'enabled'>> = {
+  'openai-compat': {
+    protocol: 'openai-audio',
+    name: 'OpenAI Compatible',
+    baseUrl: '',
+    model: '',
+  },
+  speaches: {
+    // The local-first STT server ("Ollama for STT", faster-whisper based).
+    // Default port 8000, no API key needed; model ids are HuggingFace repo
+    // names and speaches downloads/loads them on demand. `small` is the
+    // multilingual sweet spot — the .en variants are English-only.
+    protocol: 'openai-audio',
+    name: 'Speaches',
+    baseUrl: 'http://localhost:8000/v1',
+    model: 'Systran/faster-whisper-small',
+  },
   openai: {
     protocol: 'openai-audio',
     name: 'OpenAI',
@@ -242,12 +259,6 @@ export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' |
     name: 'MiniMax Global',
     baseUrl: 'https://api.minimax.io/v1',
     model: 'asr-1.0',
-  },
-  'openai-compat': {
-    protocol: 'openai-audio',
-    name: 'OpenAI Compatible',
-    baseUrl: '',
-    model: '',
   },
 };
 
