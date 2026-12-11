@@ -103,7 +103,6 @@
     "moveDown": "아래로 이동",
     "sttSection": "음성 텍스트 변환 제공자",
     "sttSectionDesc": "오디오 파일을 텍스트로 바꾸면 번역 제공자가 이를 번역합니다. 사이드 패널의 오디오 모드에는 이 중 하나가 필요합니다.",
-    "addSttProvider": "변환 제공자 추가",
     "noSttProviders": "아직 음성 텍스트 변환 제공자가 없습니다",
     "sttBaseUrlDescOpenai": "<code>/audio/transcriptions</code>를 제공하는 엔드포인트여야 합니다(예: 자체 호스팅 speaches 서버). 프로토콜은 추가 시 고정되므로 URL이 계속 일치해야 합니다.",
     "sttBaseUrlDescMinimax": "<code>/speech_to_text</code>을 제공하는 엔드포인트여야 합니다 — <code>api.minimax.cn</code> 또는 <code>api.minimax.io</code>. 프로토콜은 추가 시 고정되므로 URL이 계속 일치해야 합니다.",

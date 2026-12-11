@@ -103,7 +103,6 @@
     "moveDown": "Move down",
     "sttSection": "Speech-to-Text Providers",
     "sttSectionDesc": "Turn an audio file into text, which your translation providers then translate. The side panel’s audio mode needs one of these.",
-    "addSttProvider": "Add STT provider",
     "noSttProviders": "No speech-to-text providers yet",
     "sttBaseUrlDescOpenai": "Must be an endpoint serving <code>/audio/transcriptions</code>, for example a self-hosted speaches server. The protocol is fixed when the provider is added, so the URL must keep matching it.",
     "sttBaseUrlDescMinimax": "Must be an endpoint serving <code>/speech_to_text</code> — <code>api.minimax.cn</code> or <code>api.minimax.io</code>. The protocol is fixed when the provider is added, so the URL must keep matching it.",

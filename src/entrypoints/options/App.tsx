@@ -1183,10 +1183,10 @@ function AddSttProviderMenu({ onAdd }: { onAdd: (presetKey: string) => void }) {
         onClick={() => setOpen((v) => !v)}
         className="text-sm text-blue-500 hover:text-blue-600 font-medium"
       >
-        {t('options.addSttProvider')}
+        {t('options.addProvider')}
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-md border border-gray-200 py-1 w-48 z-10">
+        <div className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-md border border-gray-200 py-1 w-48 z-10 max-h-72 overflow-y-auto">
           {Object.entries(STT_PROVIDER_PRESETS).map(([key, preset]) => (
             <button
               key={key}

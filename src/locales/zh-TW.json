@@ -103,7 +103,6 @@
     "moveDown": "下移",
     "sttSection": "語音轉文字提供者",
     "sttSectionDesc": "把音訊檔案轉成文字，再由翻譯提供者翻譯。側邊欄的音訊模式需要其中之一。",
-    "addSttProvider": "新增語音轉文字提供者",
     "noSttProviders": "還沒有語音轉文字提供者",
     "sttBaseUrlDescOpenai": "必須是提供 <code>/audio/transcriptions</code> 介面的端點，例如自行託管的 speaches 服務。協定在新增時已固定，URL 必須與之相符。",
     "sttBaseUrlDescMinimax": "必須是提供 <code>/speech_to_text</code> 介面的端點——<code>api.minimax.cn</code> 或 <code>api.minimax.io</code>。協定在新增時已固定，URL 必須與之相符。",

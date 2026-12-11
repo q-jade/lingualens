@@ -103,7 +103,6 @@
     "moveDown": "Descendre",
     "sttSection": "Fournisseurs de transcription",
     "sttSectionDesc": "Convertissent un fichier audio en texte, que vos fournisseurs de traduction traduisent ensuite. Le mode audio du panneau latéral en requiert un.",
-    "addSttProvider": "Ajouter un fournisseur de transcription",
     "noSttProviders": "Aucun fournisseur de transcription pour le moment",
     "sttBaseUrlDescOpenai": "Doit être un point d’entrée servant <code>/audio/transcriptions</code>, par exemple un serveur speaches auto-hébergé. Le protocole est fixé à l’ajout : l’URL doit continuer à lui correspondre.",
     "sttBaseUrlDescMinimax": "Doit être un point d’entrée servant <code>/speech_to_text</code> — <code>api.minimax.cn</code> ou <code>api.minimax.io</code>. Le protocole est fixé à l’ajout : l’URL doit continuer à lui correspondre.",

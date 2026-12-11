@@ -103,7 +103,6 @@
     "moveDown": "下に移動",
     "sttSection": "音声文字起こしプロバイダー",
     "sttSectionDesc": "音声ファイルをテキストに変換し、それを翻訳プロバイダーが翻訳します。サイドパネルの音声モードにはこのいずれかが必要です。",
-    "addSttProvider": "文字起こしプロバイダーを追加",
     "noSttProviders": "音声文字起こしプロバイダーはまだありません",
     "sttBaseUrlDescOpenai": "<code>/audio/transcriptions</code> を提供するエンドポイントである必要があります（例：セルフホストの speaches サーバー）。プロトコルは追加時に固定されるため、URL はそれと一致し続ける必要があります。",
     "sttBaseUrlDescMinimax": "<code>/speech_to_text</code> を提供するエンドポイントである必要があります — <code>api.minimax.cn</code> または <code>api.minimax.io</code>。プロトコルは追加時に固定されるため、URL はそれと一致し続ける必要があります。",
