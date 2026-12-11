@@ -407,16 +407,32 @@ const DEEPSEEK_WHALE: ReactNode = (
 );
 
 /**
- * Zhipu AI's brand mark — the "Z" from the official logo, taken from the
+ * z.ai's brand mark — the "Z" from the official logo, taken from the
  * official SVG (z-cdn.chatglm.cn/z-ai/static/logo.svg, viewBox 0 0 30 30,
  * scaled ×0.8 to 24 and re-centered). Three filled pieces: top bar, diagonal,
  * bottom bar.
  */
-const ZHIPU_MARK: ReactNode = (
+const ZAI_MARK: ReactNode = (
   <g fill="currentColor" stroke="none">
     <path d="M12.58 5.68 l-1.04 1.48 c-0.16 0.23 -0.43 0.38 -0.72 0.38 h-5.68 V5.67 C4.93 5.68 12.58 5.68 12.58 5.68 Z" />
     <path d="M19.64 5.68 L10.71 18.33 H4.76 L13.69 5.68 H19.64 Z" />
     <path d="M11.82 18.33 l1.05 -1.49 c0.16 -0.23 0.43 -0.38 0.72 -0.38 h5.67 v1.86 H11.82 Z" />
+  </g>
+);
+
+/**
+ * BigModel's brand mark — the four-petal pinwheel from the platform's own
+ * header logo (the inline `icon-logo` SVG on bigmodel.cn, viewBox 0 0 123 25).
+ * Only the glyph (0 0 21.05 24) is kept and centred in 24×24; the wordmark is
+ * dropped and the petals render in `currentColor`, leaving the four-pointed
+ * star between them as a cutout.
+ */
+const BIGMODEL_MARK: ReactNode = (
+  <g fill="currentColor" stroke="none" transform="translate(1.4737 0)">
+    <path d="M21.0527 11.7895V5.91559C21.0527 5.89816 21.0432 5.88207 21.0278 5.87346L10.5507 0.00632824C10.5431 0.00210946 10.5347 2.92206e-08 10.5264 0V2.45801C10.5264 7.22726 14.5119 11.784 19.4287 11.784C19.3296 11.784 19.2309 11.7858 19.1326 11.7895H21.0527Z" />
+    <path d="M5.14984e-05 11.7895V5.91559C5.14984e-05 5.89816 0.00955105 5.88207 0.024929 5.87346L10.5021 0.00632824C10.5096 0.00210946 10.518 2.92206e-08 10.5264 0V2.45801C10.5264 7.22726 6.54084 11.784 1.624 11.784C1.7231 11.784 1.82183 11.7858 1.92015 11.7895H5.14984e-05Z" />
+    <path d="M5.14984e-05 11.7895V17.8731C5.14984e-05 17.8912 0.00955105 17.9079 0.024929 17.9168L10.5021 23.9934C10.5096 23.9978 10.518 24 10.5264 24V21.4542C10.5264 16.5146 6.54084 11.7952 1.624 11.7952C1.7231 11.7952 1.82183 11.7933 1.92015 11.7895H5.14984e-05Z" />
+    <path d="M21.0527 11.7895V17.8731C21.0527 17.8912 21.0432 17.9079 21.0278 17.9168L10.5507 23.9934C10.5431 23.9978 10.5347 24 10.5264 24V21.4542C10.5264 16.5146 14.5119 11.7952 19.4287 11.7952C19.3296 11.7952 19.2309 11.7933 19.1326 11.7895H21.0527Z" />
   </g>
 );
 
@@ -521,7 +537,8 @@ const NVIDIA_MARK: ReactNode = (
 const BRAND_MARKS: Partial<Record<ProviderBrand, ReactNode>> = {
   openai: OPENAI_KNOT,
   deepseek: DEEPSEEK_WHALE,
-  zhipu: ZHIPU_MARK,
+  zai: ZAI_MARK,
+  bigmodel: BIGMODEL_MARK,
   openrouter: OPENROUTER_MARK,
   gemini: GEMINI_MARK,
   bailian: BAILIAN_MARK,

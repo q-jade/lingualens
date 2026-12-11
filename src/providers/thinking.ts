@@ -34,9 +34,11 @@ export function getOpenAICompatExtraBody(config: ProviderConfig): Record<string,
     return { thinking: { type: 'disabled' } };
   }
 
-  // GLM-5.3 / GLM-5.3-FLASH: thinking is always on and cannot be disabled;
-  // its intensity is controlled by `reasoning_effort` (official docs).
-  if (brand === 'zhipu') {
+  // Zhipu serves the same GLM API from both of its platforms (z.ai and
+  // BigModel), so they share the dialect. GLM-5.3 / GLM-5.3-FLASH: thinking
+  // is always on and cannot be disabled; its intensity is controlled by
+  // `reasoning_effort` (official docs).
+  if (brand === 'zai' || brand === 'bigmodel') {
     if (/^glm-5\.3(-flash\w*)?($|[-.])/i.test(config.model ?? '')) {
       return { reasoning_effort: 'low' };
     }

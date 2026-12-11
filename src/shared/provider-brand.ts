@@ -18,7 +18,8 @@
 export type ProviderBrand =
   | 'openai'
   | 'deepseek'
-  | 'zhipu'
+  | 'zai'
+  | 'bigmodel'
   | 'openrouter'
   | 'gemini'
   | 'bailian'
@@ -78,7 +79,12 @@ export function getProviderBrand(baseUrl: string): ProviderBrand | null {
   //   sites, not endpoints.
   if (isHost(host, 'api.openai.com')) return 'openai';
   if (isHost(host, 'deepseek.com')) return 'deepseek';
-  if (isHost(host, 'bigmodel.cn') || isHost(host, 'z.ai')) return 'zhipu';
+  // Zhipu runs two platforms on the same GLM API but with separate brands,
+  // logos and accounts: z.ai internationally and BigModel in China. They are
+  // split here so the icon follows each platform's own mark; the API dialect
+  // tables (`thinking.ts`, `stt-dialect.ts`) treat both alike.
+  if (isHost(host, 'z.ai')) return 'zai';
+  if (isHost(host, 'bigmodel.cn')) return 'bigmodel';
   if (isHost(host, 'openrouter.ai')) return 'openrouter';
   if (isHost(host, 'generativelanguage.googleapis.com')) return 'gemini';
   if (isHost(host, 'integrate.api.nvidia.com')) return 'nvidia';

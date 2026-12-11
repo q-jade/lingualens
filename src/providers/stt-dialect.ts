@@ -39,10 +39,11 @@ const DEFAULT_DIALECT: SttDialect = {
 export function getSttDialect(baseUrl: string): SttDialect {
   const brand = getProviderBrand(baseUrl);
 
-  // GLM-ASR-2512 (`/paas/v4/audio/transcriptions`) documents only `file`,
-  // `file_base64`, `model`, `prompt`, `hotwords`, `stream`, `request_id` and
-  // `user_id`; both optional fields are suppressed up front.
-  if (brand === 'zhipu') {
+  // GLM-ASR-2512 (`/paas/v4/audio/transcriptions`), served by both Zhipu
+  // platforms (z.ai and BigModel), documents only `file`, `file_base64`,
+  // `model`, `prompt`, `hotwords`, `stream`, `request_id` and `user_id`; both
+  // optional fields are suppressed up front.
+  if (brand === 'zai' || brand === 'bigmodel') {
     return { supportsVerboseJson: false, supportsLanguage: false };
   }
 
