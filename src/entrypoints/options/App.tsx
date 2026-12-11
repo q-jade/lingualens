@@ -359,6 +359,12 @@ export function App() {
   const needsApiKey = (type: ProviderConfig['type']) =>
     type !== 'ollama';
 
+  // Local model servers take the server origin (e.g. http://localhost:1234),
+  // not a versioned API base path: the endpoint (`/api/chat`, `/api/v1/chat`)
+  // is appended by the provider itself. Label the field accordingly.
+  const usesServerUrl = (type: ProviderConfig['type']) =>
+    type === 'ollama' || type === 'lmstudio';
+
   // Highlight the sidebar nav item for the section currently in view.
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -692,7 +698,7 @@ export function App() {
                             <Field label={t('options.providerName')}>
                               <input type="text" value={provider.name} onChange={(e) => updateProvider(provider.id, { name: e.target.value })} className="input w-full" />
                             </Field>
-                            <Field label={provider.type === 'lmstudio' ? t('options.serverUrl') : t('options.apiBaseUrl')}>
+                            <Field label={usesServerUrl(provider.type) ? t('options.serverUrl') : t('options.apiBaseUrl')}>
                               <input
                                 type="text"
                                 value={provider.baseUrl}
