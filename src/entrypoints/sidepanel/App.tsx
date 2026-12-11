@@ -412,7 +412,7 @@ export function App() {
       }
       const [sha256, dataUrl] = await Promise.all([
         sha256Hex(bytes),
-        blobToDataUrl(file),
+        blobToDataUrl(file, 'AUDIO_READ_FAILED'),
       ]);
       // Display metadata only — a failed probe yields 0 and is not an error.
       const duration = await readAudioDuration(dataUrl);

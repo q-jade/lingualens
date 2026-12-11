@@ -14,12 +14,16 @@ const MAX_IMAGE_EDGE = 1568;
 /** Maximum accepted source image size, in bytes. */
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
-/** Encode a blob as a data URL. */
-export function blobToDataUrl(blob: Blob): Promise<string> {
+/**
+ * Encode a blob as a data URL. Format-agnostic despite living here (audio
+ * reuses it); `errorCode` names the media being read so callers map the
+ * failure to the right message — the default keeps the image semantics.
+ */
+export function blobToDataUrl(blob: Blob, errorCode = 'IMAGE_READ_FAILED'): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'));
+    reader.onerror = () => reject(new Error(errorCode));
     reader.readAsDataURL(blob);
   });
 }

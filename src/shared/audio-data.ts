@@ -6,10 +6,20 @@
  */
 
 /**
- * Maximum accepted source audio size, in bytes. Matches the 25 MB limit of
- * OpenAI's `/audio/transcriptions` — the lowest common denominator across the
- * supported backends (MiniMax allows 50 MB). Client-side segmentation
- * (Step 1b) will lift this for longer recordings.
+ * Maximum accepted source audio size, in bytes. This is a CLIENT-SIDE guard,
+ * not a copy of any backend's limit: the file is read fully into memory,
+ * inflated ~33% as a base64 data URL (Blobs do not survive
+ * `runtime.sendMessage`), and copied again in the service worker — a huge
+ * file would exhaust the side panel's memory before any server saw it.
+ * Backend limits (e.g. Zhipu's 30 s, MiniMax's 50 MB) are smaller in practice
+ * or reported by the server itself, with the real number in the error message.
+ *
+ * Client-side segmentation (Step 1b) dissolves the TRANSPORT half of this
+ * guard (every segment is small) but not the memory half: decoding shifts the
+ * cost to `decodeAudioData`, whose PCM output scales with DURATION × sample
+ * rate × channels, decoupled from the compressed file size. The cap should
+ * then migrate from bytes to a duration limit, checkable from metadata
+ * (`readAudioDuration`) without decoding.
  */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
