@@ -105,8 +105,9 @@
     "sttSectionDesc": "把音频文件转成文本，再由翻译提供者翻译。侧边栏的音频模式需要其中之一。",
     "addSttProvider": "添加语音转文字提供者",
     "noSttProviders": "还没有语音转文字提供者",
-    "sttBaseUrlDesc": "该端点必须提供 Whisper 兼容的 <code>/audio/transcriptions</code> 接口——OpenAI，或 speaches 等自托管服务。",
-    "sttModelDesc": "语音识别模型，例如 <code>whisper-1</code>。多数端点必须填写；只有单模型服务可以留空。",
+    "sttBaseUrlDescOpenai": "必须是提供 <code>/audio/transcriptions</code> 接口的端点，例如自托管的 speaches 服务。协议在添加时已固定，URL 必须与之匹配。",
+    "sttBaseUrlDescMinimax": "必须是提供 <code>/speech_to_text</code> 接口的端点——<code>api.minimax.cn</code> 或 <code>api.minimax.io</code>。协议在添加时已固定，URL 必须与之匹配。",
+    "sttModelDesc": "语音识别模型。多数端点必须填写；只有单模型服务可以留空。",
     "sttVerified": "连接正常",
     "promptTemplate": "翻译提示词模板",
     "promptTemplateDesc": "自定义 LLM 提供者的系统提示词。可用变量：",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google 翻译",
     "custom": "自定义"
+  },
+  "sttProtocols": {
+    "openai-audio": "OpenAI 兼容",
+    "minimax": "MiniMax"
   }
 }

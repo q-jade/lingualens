@@ -1,19 +1,26 @@
 /**
- * Per-vendor request quirks for speech-to-text endpoints — the STT counterpart
+ * Per-vendor request quirks for `openai-audio` endpoints — the STT counterpart
  * of `thinking.ts`. The brand is derived from the base URL (never stored), so a
  * hand-entered URL gets the same treatment as a preset.
  *
+ * Scope: this table covers ONLY the `openai-audio` protocol. A vendor whose
+ * API differs at the protocol level gets its own `SttProtocol` value and
+ * provider class instead (see MiniMax in `stt.ts`) — do not add such a vendor
+ * here, a boolean per field cannot express a different path or transport.
+ *
  * The default is OPTIMISTIC: assume the endpoint is a faithful
- * Whisper-compatible implementation and send every optional field. Only brands
+ * OpenAI-compatible implementation and send every optional field. Only brands
  * whose published API is known to lack a field are listed here. Unknown
  * self-hosted gateways therefore keep working, and a gateway that rejects an
  * optional field is still covered by the runtime downgrade in
  * `handleTranscribeAudio` (400/422 → retry without `response_format`).
  *
  * Deliberately minimal — this table grows only when a real backend needs it.
- * Duration limits are NOT modelled: a server-side rejection carries the actual
- * limit in its message, which is more trustworthy than a copy of the docs that
- * can go stale. Client-side segmentation will lift the need anyway.
+ * Duration limits are NOT modelled: they are MODEL-scoped rather than
+ * brand-scoped (whisper-1 has no cap, glm-asr-2512 allows 30 s, MiniMax
+ * asr-1.0 allows 500 s), and a server-side rejection carries the actual limit
+ * in its message, which is more trustworthy than a copy of the docs that can go
+ * stale. Client-side segmentation will lift the need anyway.
  */
 import { getProviderBrand } from '../shared/provider-brand';
 

@@ -203,14 +203,14 @@ export const PROVIDER_PRESETS: Record<string, Omit<ProviderConfig, 'id' | 'enabl
 /**
  * Presets for the speech-to-text provider list — independent of
  * PROVIDER_PRESETS because STT is a parallel provider family (see
- * SttProviderConfig). Whisper-compatible endpoints only: OpenAI, the two
- * Zhipu platforms' GLM-ASR, and the generic preset that doubles as the
- * self-hosted gateway entry (speaches, vLLM, Xinference…).
+ * SttProviderConfig). Two wire protocols: the OpenAI-compatible
+ * `/audio/transcriptions` endpoint (OpenAI, Zhipu, self-hosted gateways such
+ * as speaches/vLLM/Xinference) and MiniMax's own `/speech_to_text`.
  *
- * GLM-ASR-2512 caps uploads at 25 MB AND 30 seconds of audio, so it is only
- * useful for short clips until client-side segmentation lands; the server
- * reports the limit itself when a longer file is sent. Its API also lacks the
- * optional `language` / `response_format` fields — see `stt-dialect.ts`.
+ * Per-service upload limits differ and are enforced server-side, which reports
+ * the real limit in its error message: GLM-ASR-2512 takes at most 25 MB / 30 s,
+ * MiniMax asr-1.0 at most 50 MB / 500 s. Client-side segmentation will lift
+ * the need for the shorter caps.
  */
 export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' | 'enabled'>> = {
   openai: {
@@ -230,6 +230,18 @@ export const STT_PROVIDER_PRESETS: Record<string, Omit<SttProviderConfig, 'id' |
     name: 'Z.ai',
     baseUrl: 'https://api.z.ai/api/paas/v4',
     model: 'glm-asr-2512',
+  },
+  minimax: {
+    protocol: 'minimax',
+    name: 'MiniMax',
+    baseUrl: 'https://api.minimax.cn/v1',
+    model: 'asr-1.0',
+  },
+  'minimax-global': {
+    protocol: 'minimax',
+    name: 'MiniMax Global',
+    baseUrl: 'https://api.minimax.io/v1',
+    model: 'asr-1.0',
   },
   'openai-compat': {
     protocol: 'openai-audio',

@@ -105,8 +105,9 @@
     "sttSectionDesc": "音声ファイルをテキストに変換し、それを翻訳プロバイダーが翻訳します。サイドパネルの音声モードにはこのいずれかが必要です。",
     "addSttProvider": "文字起こしプロバイダーを追加",
     "noSttProviders": "音声文字起こしプロバイダーはまだありません",
-    "sttBaseUrlDesc": "エンドポイントは Whisper 互換の <code>/audio/transcriptions</code> API を提供している必要があります — OpenAI、または speaches などのセルフホストサーバー。",
-    "sttModelDesc": "音声認識モデル（例：<code>whisper-1</code>）。ほとんどのエンドポイントで必須です。単一モデルのサーバーのみ空欄にできます。",
+    "sttBaseUrlDescOpenai": "<code>/audio/transcriptions</code> を提供するエンドポイントである必要があります（例：セルフホストの speaches サーバー）。プロトコルは追加時に固定されるため、URL はそれと一致し続ける必要があります。",
+    "sttBaseUrlDescMinimax": "<code>/speech_to_text</code> を提供するエンドポイントである必要があります — <code>api.minimax.cn</code> または <code>api.minimax.io</code>。プロトコルは追加時に固定されるため、URL はそれと一致し続ける必要があります。",
+    "sttModelDesc": "音声認識モデル。ほとんどのエンドポイントで必須です。単一モデルのサーバーのみ空欄にできます。",
     "sttVerified": "接続 OK",
     "promptTemplate": "翻訳プロンプトテンプレート",
     "promptTemplateDesc": "LLM プロバイダーのシステムプロンプトをカスタマイズ。利用可能な変数：",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google 翻訳",
     "custom": "カスタム"
+  },
+  "sttProtocols": {
+    "openai-audio": "OpenAI 互換",
+    "minimax": "MiniMax"
   }
 }

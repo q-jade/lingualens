@@ -105,8 +105,9 @@
     "sttSectionDesc": "오디오 파일을 텍스트로 바꾸면 번역 제공자가 이를 번역합니다. 사이드 패널의 오디오 모드에는 이 중 하나가 필요합니다.",
     "addSttProvider": "변환 제공자 추가",
     "noSttProviders": "아직 음성 텍스트 변환 제공자가 없습니다",
-    "sttBaseUrlDesc": "엔드포인트는 Whisper 호환 <code>/audio/transcriptions</code> API를 제공해야 합니다 — OpenAI 또는 speaches 같은 자체 호스팅 서버.",
-    "sttModelDesc": "음성 인식 모델(예: <code>whisper-1</code>). 대부분의 엔드포인트는 필수입니다. 단일 모델 서버만 비워 둘 수 있습니다.",
+    "sttBaseUrlDescOpenai": "<code>/audio/transcriptions</code>를 제공하는 엔드포인트여야 합니다(예: 자체 호스팅 speaches 서버). 프로토콜은 추가 시 고정되므로 URL이 계속 일치해야 합니다.",
+    "sttBaseUrlDescMinimax": "<code>/speech_to_text</code>을 제공하는 엔드포인트여야 합니다 — <code>api.minimax.cn</code> 또는 <code>api.minimax.io</code>. 프로토콜은 추가 시 고정되므로 URL이 계속 일치해야 합니다.",
+    "sttModelDesc": "음성 인식 모델. 대부분의 엔드포인트는 필수입니다. 단일 모델 서버만 비워 둘 수 있습니다.",
     "sttVerified": "연결 성공",
     "promptTemplate": "번역 프롬프트 템플릿",
     "promptTemplateDesc": "LLM 공급자의 시스템 프롬프트를 사용자 정의합니다. 사용 가능한 변수:",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google 번역",
     "custom": "사용자 정의"
+  },
+  "sttProtocols": {
+    "openai-audio": "OpenAI 호환",
+    "minimax": "MiniMax"
   }
 }

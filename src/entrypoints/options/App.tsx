@@ -951,7 +951,10 @@ export function App() {
                           <div className="flex items-center gap-1.5">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stt.enabled ? 'bg-green-500' : 'bg-gray-300'}`} aria-hidden="true" />
                             <span className="text-sm font-medium text-gray-800 truncate">{stt.name}</span>
-                            {stt.model && <span className="text-xs text-gray-400 shrink-0 truncate">{stt.model}</span>}
+                            {/* The protocol is fixed when the provider is added — it
+                                decides the request shape, so it is shown like the
+                                translation providers show their type. */}
+                            <span className="text-xs text-gray-400 shrink-0">{t(`sttProtocols.${stt.protocol}`)}</span>
                           </div>
                         </div>
                         {isDefault && (
@@ -970,10 +973,19 @@ export function App() {
                               type="text"
                               value={stt.baseUrl}
                               onChange={(e) => updateSttProvider(stt.id, { baseUrl: e.target.value })}
-                              placeholder="http://localhost:8000/v1"
+                              placeholder={stt.protocol === 'minimax' ? 'https://api.minimax.io/v1' : 'http://localhost:8000/v1'}
                               className="input font-mono w-full"
                             />
-                            <p className="ll-hint mt-1" dangerouslySetInnerHTML={{ __html: t('options.sttBaseUrlDesc') }} />
+                            {/* Per protocol: the endpoint shape differs, and the URL must
+                                keep matching the protocol chosen at add time. */}
+                            <p
+                              className="ll-hint mt-1"
+                              dangerouslySetInnerHTML={{
+                                __html: t(stt.protocol === 'minimax'
+                                  ? 'options.sttBaseUrlDescMinimax'
+                                  : 'options.sttBaseUrlDescOpenai'),
+                              }}
+                            />
                           </Field>
                           <Field label={t('options.apiKey')}>
                             <input type="password" value={stt.apiKey || ''} onChange={(e) => updateSttProvider(stt.id, { apiKey: e.target.value })} placeholder="sk-…" className="input font-mono w-full" />
@@ -985,10 +997,12 @@ export function App() {
                               type="text"
                               value={stt.model || ''}
                               onChange={(e) => updateSttProvider(stt.id, { model: e.target.value })}
-                              placeholder="whisper-1"
+                              placeholder={stt.protocol === 'minimax' ? 'asr-1.0' : 'whisper-1'}
                               className="input font-mono w-full"
                             />
-                            <p className="ll-hint mt-1" dangerouslySetInnerHTML={{ __html: t('options.sttModelDesc') }} />
+                            {/* Plain text — no markup since the model example moved
+                                into the per-protocol placeholder above. */}
+                            <p className="ll-hint mt-1">{t('options.sttModelDesc')}</p>
                           </Field>
                           <div className="flex items-center gap-3 pt-1 flex-wrap">
                             <button onClick={() => void handleVerifyStt(stt)} disabled={verifyingStt === stt.id} className="px-3 py-1.5 border border-blue-200 bg-blue-50 rounded-lg text-xs text-blue-600 hover:bg-blue-100 disabled:opacity-50 transition-colors">
@@ -1138,8 +1152,8 @@ function AddProviderMenu({ onAdd }: { onAdd: (presetKey: string) => void }) {
 }
 
 /**
- * Add-menu for speech-to-text providers. Lists the Whisper-compatible presets
- * (OpenAI + the generic OpenAI-compatible entry for self-hosted gateways).
+ * Add-menu for speech-to-text providers. Lists every STT preset; the protocol
+ * each one uses is fixed at add time and shown on the card afterwards.
  * The generic icon stands in for the protocol — the card header itself picks
  * up the vendor glyph from the base URL once filled in.
  */

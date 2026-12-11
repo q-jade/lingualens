@@ -105,8 +105,9 @@
     "sttSectionDesc": "Turn an audio file into text, which your translation providers then translate. The side panel’s audio mode needs one of these.",
     "addSttProvider": "Add STT provider",
     "noSttProviders": "No speech-to-text providers yet",
-    "sttBaseUrlDesc": "The endpoint must offer the Whisper-compatible <code>/audio/transcriptions</code> API — OpenAI, or a self-hosted server such as speaches.",
-    "sttModelDesc": "The speech recognition model, for example <code>whisper-1</code>. Most endpoints require it; only single-model servers can leave it empty.",
+    "sttBaseUrlDescOpenai": "Must be an endpoint serving <code>/audio/transcriptions</code>, for example a self-hosted speaches server. The protocol is fixed when the provider is added, so the URL must keep matching it.",
+    "sttBaseUrlDescMinimax": "Must be an endpoint serving <code>/speech_to_text</code> — <code>api.minimax.cn</code> or <code>api.minimax.io</code>. The protocol is fixed when the provider is added, so the URL must keep matching it.",
+    "sttModelDesc": "The speech recognition model. Most endpoints require it; only single-model servers can leave it empty.",
     "sttVerified": "Connection OK",
     "promptTemplate": "Translation Prompt Template",
     "promptTemplateDesc": "Customize the system prompt for LLM-based providers. Available variables:",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google Translate",
     "custom": "Custom"
+  },
+  "sttProtocols": {
+    "openai-audio": "OpenAI-compatible",
+    "minimax": "MiniMax"
   }
 }

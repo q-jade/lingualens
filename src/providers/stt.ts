@@ -1,12 +1,18 @@
 /**
  * Speech-to-text providers — a provider family PARALLEL to the translation
- * providers (`base.ts`), not part of it: the Whisper protocol shares no
+ * providers (`base.ts`), not part of it: no STT protocol shares a
  * request/response shape with chat completions, and pure-STT servers have no
  * chat capability at all. Kept in `providers/` for symmetry.
  *
- * v1 implements a single wire protocol (`openai-audio`): the de-facto
- * standard `POST {baseUrl}/audio/transcriptions` multipart endpoint served by
- * OpenAI, Groq, and self-hosted gateways (speaches, vLLM, Xinference…).
+ * Two wire protocols today:
+ * - `openai-audio` — the de-facto standard `POST {baseUrl}/audio/transcriptions`
+ *   multipart endpoint served by OpenAI, Groq, Zhipu and self-hosted gateways
+ *   (speaches, vLLM, Xinference…). Per-vendor field differences live in
+ *   `stt-dialect.ts`. Named after the wire format, not the model: Zhipu's
+ *   GLM-ASR speaks it too and is not Whisper.
+ * - `minimax` — `POST {baseUrl}/speech_to_text`, which differs at the protocol
+ *   level (different path, `language` as an HTTP header, speaker diarization),
+ *   so it gets its own class rather than a dialect entry.
  */
 import type { SttProviderConfig, TranscribeRequest, TranscriptSegment } from '../shared/types';
 import { audioExtensionForMime, dataUrlToBlob } from '../shared/audio-data';
@@ -55,6 +61,78 @@ export interface SttProvider {
   testConnection(): Promise<boolean>;
 }
 
+/** Error message shape shared by both protocols. */
+function sttErrorMessage(status: number, detail: string): string {
+  return `STT error ${status}: ${detail}`;
+}
+
+/**
+ * Classify a failed `openai-audio` response. Only validation statuses
+ * (400/422) can mean "the endpoint rejects an optional request field"
+ * (typically `response_format` on a strict gateway) — a capability rejection
+ * recoverable by retrying with fewer fields. Everything else (auth, routing,
+ * payload too large, 5xx, 429) is an ordinary failure.
+ *
+ * The message follows the same convention as the translation providers
+ * (`API error ${status}: ${body}`): a raw, detailed string the router passes
+ * through untouched and the UI shows verbatim — a 401 (bad key), 413 (file too
+ * large for this server) or 415 (unsupported format) is something the user can
+ * fix. The classification travels in the error TYPE, not the text.
+ *
+ * This is openai-audio-specific on purpose: whether a 400 is worth retrying
+ * depends on the endpoint having an optional field to drop, which MiniMax's
+ * protocol does not (see MiniMaxSttProvider).
+ */
+function openAiAudioFailure(status: number, detail: string): Error {
+  const message = sttErrorMessage(status, detail);
+  return status === 400 || status === 422
+    ? new SttCapabilityError(message)
+    : new Error(message);
+}
+
+/**
+ * Normalize a transcription response to segments. With `verbose_json` the
+ * server returns `{ text, segments[] }`; without it (or when the field was
+ * silently ignored) only `{ text }`. Both collapse to `TranscriptSegment[]` —
+ * a timestamp-less transcript is a single segment, so "no timestamps" is an
+ * absence in the data model, not a special case downstream. An empty
+ * transcript is a valid result (silence): the caller maps it to the localized
+ * "no speech" message, so this never throws.
+ */
+function segmentsFromResponse(data: {
+  text?: string;
+  segments?: Array<{ start?: number; end?: number; text?: string }>;
+}): TranscriptSegment[] {
+  if (Array.isArray(data.segments) && data.segments.length > 0) {
+    return data.segments
+      .filter((s) => typeof s.text === 'string' && s.text.trim() !== '')
+      .map((s) => ({ start: s.start, end: s.end, text: s.text!.trim() }));
+  }
+  const text = typeof data.text === 'string' ? data.text.trim() : '';
+  return text ? [{ text }] : [];
+}
+
+/**
+ * Connection probe shared by both protocols: STT endpoints have no cheap
+ * unauthenticated `/models` to query, so send a tiny silent WAV and accept any
+ * answer that is not an auth/routing failure — a 4xx other than 401/403/404
+ * still proves the endpoint exists and the key works.
+ */
+async function probeWithSilence(
+  url: string,
+  headers: Record<string, string>,
+  form: FormData,
+): Promise<boolean> {
+  try {
+    form.append('file', new Blob([SILENT_WAV_BYTES], { type: 'audio/wav' }), 'probe.wav');
+    const res = await fetch(url, { method: 'POST', headers, body: form });
+    if (res.ok) return true;
+    return res.status !== 401 && res.status !== 403 && res.status !== 404;
+  } catch {
+    return false;
+  }
+}
+
 /** `verbose_json` response; only the fields this provider consumes are typed. */
 interface TranscriptionResponse {
   text?: string;
@@ -63,7 +141,7 @@ interface TranscriptionResponse {
 }
 
 /**
- * Whisper-compatible `/audio/transcriptions` client.
+ * OpenAI-compatible `/audio/transcriptions` client.
  *
  * Response handling is deliberately tolerant: with `verbose_json` the server
  * returns `{ text, segments[] }`; without it (or when the field was silently
@@ -106,27 +184,6 @@ export class OpenAiAudioSttProvider implements SttProvider {
     return form;
   }
 
-  /**
-   * Classify a failed response: only validation statuses (400/422) can mean
-   * "the endpoint rejects a request field" (typically `response_format` on a
-   * strict gateway) — a capability rejection recoverable by retrying with
-   * fewer fields. Everything else (auth, routing, payload too large, 5xx,
-   * 429) is an ordinary failure.
-   *
-   * The message follows the same convention as the translation providers
-   * (`API error ${status}: ${body}`): a raw, detailed string the router
-   * passes through untouched and the UI shows verbatim — a 401 (bad key),
-   * 413 (file too large for this server) or 415 (unsupported format) is
-   * something the user can fix. The classification travels in the error
-   * TYPE, not the text.
-   */
-  private failure(status: number, detail: string): Error {
-    const message = `STT error ${status}: ${detail}`;
-    return status === 400 || status === 422
-      ? new SttCapabilityError(message)
-      : new Error(message);
-  }
-
   async transcribe(
     request: TranscribeRequest,
     options?: SttCallOptions,
@@ -134,7 +191,10 @@ export class OpenAiAudioSttProvider implements SttProvider {
     const opts = options ?? { verboseJson: false };
     const headers: Record<string, string> = {};
     if (this.config.apiKey) headers.Authorization = `Bearer ${this.config.apiKey}`;
-    // No Content-Type: fetch sets the multipart boundary itself.
+    // `Content-Type: multipart/form-data` is required by the API, but it must
+    // NOT be set by hand: fetch derives it from the FormData body and appends
+    // the `boundary` parameter, without which the server cannot parse the
+    // parts. Omitting it here is what makes the header correct.
 
     const res = await fetch(`${this.baseUrl}/audio/transcriptions`, {
       method: 'POST',
@@ -144,7 +204,7 @@ export class OpenAiAudioSttProvider implements SttProvider {
     });
 
     if (!res.ok) {
-      throw this.failure(res.status, (await res.text()).slice(0, 300));
+      throw openAiAudioFailure(res.status, (await res.text()).slice(0, 300));
     }
 
     let data: TranscriptionResponse;
@@ -153,45 +213,112 @@ export class OpenAiAudioSttProvider implements SttProvider {
     } catch {
       throw new Error('STT error: malformed JSON response');
     }
-
-    if (Array.isArray(data.segments) && data.segments.length > 0) {
-      return data.segments
-        .filter((s) => typeof s.text === 'string' && s.text.trim() !== '')
-        .map((s) => ({ start: s.start, end: s.end, text: s.text!.trim() }));
-    }
-    const text = typeof data.text === 'string' ? data.text.trim() : '';
-    // An empty transcript is a valid result (silence) — the caller maps it to
-    // the localized "no speech" message; do not throw here.
-    return text ? [{ text }] : [];
+    return segmentsFromResponse(data);
   }
 
   async testConnection(): Promise<boolean> {
-    // The Whisper protocol has no cheap unauthenticated probe (no /models on
-    // pure-STT gateways), so send a tiny silent WAV and accept any answer
-    // that is not an auth/routing failure: 4xx other than 401/403/404 still
-    // proves the endpoint exists and the key works.
-    try {
-      const headers: Record<string, string> = {};
-      if (this.config.apiKey) headers.Authorization = `Bearer ${this.config.apiKey}`;
-      const form = new FormData();
-      form.append('file', new Blob([SILENT_WAV_BYTES], { type: 'audio/wav' }), 'probe.wav');
-      if (this.config.model?.trim()) form.append('model', this.config.model.trim());
-      const res = await fetch(`${this.baseUrl}/audio/transcriptions`, {
-        method: 'POST',
-        headers,
-        body: form,
-      });
-      if (res.ok) return true;
-      return res.status !== 401 && res.status !== 403 && res.status !== 404;
-    } catch {
-      return false;
+    const headers: Record<string, string> = {};
+    if (this.config.apiKey) headers.Authorization = `Bearer ${this.config.apiKey}`;
+    const form = new FormData();
+    if (this.config.model?.trim()) form.append('model', this.config.model.trim());
+    return probeWithSilence(`${this.baseUrl}/audio/transcriptions`, headers, form);
+  }
+}
+
+/**
+ * Language tags MiniMax's `language` header accepts. Anything else (including
+ * `auto`) is omitted, which the API defines as mixed-language recognition —
+ * so an unsupported source language degrades gracefully instead of erroring.
+ * Our `zh-TW` / `pt-BR` style codes map onto their primary subtag.
+ */
+const MINIMAX_LANGUAGES = new Set([
+  'zh', 'yue', 'en', 'ja', 'ko', 'th', 'vi', 'id', 'ms', 'fil',
+  'ar', 'tr', 'fr', 'de', 'es', 'it', 'pt', 'pl', 'ru', 'uk',
+]);
+
+function minimaxLanguageTag(language: string | undefined): string | undefined {
+  if (!language || language === 'auto') return undefined;
+  const primary = language.split('-')[0].toLowerCase();
+  return MINIMAX_LANGUAGES.has(primary) ? primary : undefined;
+}
+
+/**
+ * MiniMax `POST /v1/speech_to_text` (model `asr-1.0`). Same multipart shape as
+ * the OpenAI-compatible endpoint but a different protocol: the language hint
+ * travels in an HTTP HEADER (BCP-47), `response_format` defaults to `json`, and
+ * `verbose_json` additionally returns speaker diarization — which is parsed
+ * away here, since `TranscriptSegment` carries only start/end/text.
+ *
+ * `verbose_json` is documented unconditionally, so there is no capability to
+ * probe and nothing to degrade from: every failure here is an ordinary error.
+ * That is why this class never throws `SttCapabilityError` — a 400 from
+ * MiniMax is a real rejection (its over-length case reads "audio duration
+ * 623.4s exceeds the limit of 500s"), and re-uploading up to 50 MB without
+ * `response_format` could not succeed either.
+ *
+ * Limits are enforced server-side (500 s / 50 MB) and reported in the error
+ * message; they are deliberately not modelled client-side.
+ */
+export class MiniMaxSttProvider implements SttProvider {
+  constructor(private readonly config: SttProviderConfig) {}
+
+  private get baseUrl(): string {
+    return this.config.baseUrl.replace(/\/+$/, '');
+  }
+
+  private get headers(): Record<string, string> {
+    const h: Record<string, string> = {};
+    if (this.config.apiKey) h.Authorization = `Bearer ${this.config.apiKey}`;
+    // Content-Type is required but derived by fetch from the FormData body —
+    // setting it manually would drop the multipart boundary.
+    return h;
+  }
+
+  async transcribe(
+    request: TranscribeRequest,
+    options?: SttCallOptions,
+  ): Promise<TranscriptSegment[]> {
+    const opts = options ?? { verboseJson: false };
+    const audio = await dataUrlToBlob(request.audio);
+    const form = new FormData();
+    form.append('file', audio, `audio.${audioExtensionForMime(request.mimeType)}`);
+    if (this.config.model?.trim()) form.append('model', this.config.model.trim());
+    form.append('response_format', opts.verboseJson ? 'verbose_json' : 'json');
+
+    const headers = this.headers;
+    const tag = minimaxLanguageTag(request.language);
+    if (tag) headers.language = tag;
+
+    const res = await fetch(`${this.baseUrl}/speech_to_text`, {
+      method: 'POST',
+      headers,
+      signal: opts.signal,
+      body: form,
+    });
+
+    if (!res.ok) {
+      throw new Error(sttErrorMessage(res.status, (await res.text()).slice(0, 300)));
     }
+
+    let data: TranscriptionResponse;
+    try {
+      data = (await res.json()) as TranscriptionResponse;
+    } catch {
+      throw new Error('STT error: malformed JSON response');
+    }
+    return segmentsFromResponse(data);
+  }
+
+  async testConnection(): Promise<boolean> {
+    const form = new FormData();
+    if (this.config.model?.trim()) form.append('model', this.config.model.trim());
+    return probeWithSilence(`${this.baseUrl}/speech_to_text`, this.headers, form);
   }
 }
 
 /**
  * 0.1 s of 8 kHz mono silence, a valid WAV for the connection probe — the
- * smallest payload every Whisper backend accepts.
+ * smallest payload every STT backend accepts.
  */
 const SILENT_WAV_BYTES = buildSilentWav();
 
@@ -226,6 +353,8 @@ export function createSttProvider(config: SttProviderConfig): SttProvider {
   switch (config.protocol) {
     case 'openai-audio':
       return new OpenAiAudioSttProvider(config);
+    case 'minimax':
+      return new MiniMaxSttProvider(config);
     default: {
       const unknown: never = config.protocol;
       throw new Error(`Unknown STT protocol: ${String(unknown)}`);

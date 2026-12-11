@@ -353,22 +353,28 @@ function audioCachePromptTag(config: SttProviderConfig): string {
  * enhanced path, record CAPABILITY rejections only (400/422 — see
  * SttCapabilityError), downgrade after repeated failures, half-open probe
  * after the cooldown. Auth/routing/5xx/network errors stay transient and
- * never downgrade.
+ * never downgrade. Only `openai-audio` uses it — see handleTranscribeAudio.
  */
 function verboseJsonHealthKey(sttId: string): string {
   return `${sttId}:verbose-json`;
 }
 
 /**
- * Transcribe an audio file (one-shot — the Whisper protocol has no streaming
- * in v1). Two-level caching falls out of the pipeline shape: the transcript
- * is cached here under the `audio:` namespace, and the translation the side
- * panel kicks off afterwards goes through the regular text cache.
+ * Transcribe an audio file (one-shot — neither STT protocol streams here).
+ * Two-level caching falls out of the pipeline shape: the transcript is cached
+ * here under the `audio:` namespace, and the translation the side panel kicks
+ * off afterwards goes through the regular text cache.
  *
- * `response_format: verbose_json` is sent optimistically (no dialect table
- * yet): servers that support it return segment timestamps; servers that
- * ignore it return `{ text }`; servers that REJECT it (400/422) trigger one
- * automatic retry without the field, remembered by the circuit breaker.
+ * `verbose_json` handling is PROTOCOL-specific, because whether a rejection is
+ * worth retrying depends on the endpoint having an optional field to drop:
+ * - `openai-audio` — sent optimistically (no per-vendor capability list for
+ *   unknown self-hosted gateways). Servers that support it return segment
+ *   timestamps; servers that ignore it return `{ text }`; servers that REJECT
+ *   it answer 400/422, which triggers one retry without the field, remembered
+ *   by the circuit breaker.
+ * - `minimax` — documented as always supported, so it is simply requested.
+ *   The provider never reports a capability rejection, and there is nothing to
+ *   degrade from.
  */
 export async function handleTranscribeAudio(
   request: TranscribeRequest,
@@ -393,17 +399,20 @@ export async function handleTranscribeAudio(
 
   try {
     const stt = createSttProvider(config);
+    // Only the openai-audio protocol has an optional field to fall back
+    // from, so only it consults (and can poison) the circuit breaker.
+    const canDegrade = config.protocol === 'openai-audio';
     const healthKey = verboseJsonHealthKey(config.id);
-    const wantVerbose = streamHealth.shouldTryStream(healthKey);
+    const wantVerbose = canDegrade ? streamHealth.shouldTryStream(healthKey) : true;
 
     let segments;
     try {
       segments = await stt.transcribe(request, { verboseJson: wantVerbose });
-      if (wantVerbose) streamHealth.recordSuccess(healthKey);
+      if (canDegrade && wantVerbose) streamHealth.recordSuccess(healthKey);
     } catch (err) {
       // Capability rejection of the verbose_json field → retry once without
       // it and remember the downgrade. Transient failures propagate as-is.
-      if (!wantVerbose || !isSttCapabilityRejection(err)) throw err;
+      if (!canDegrade || !wantVerbose || !isSttCapabilityRejection(err)) throw err;
       streamHealth.recordCapabilityFailure(healthKey);
       segments = await stt.transcribe(request, { verboseJson: false });
     }

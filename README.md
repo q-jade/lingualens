@@ -102,7 +102,7 @@ The side panel accepts images directly too: paste one, drag one in from a web pa
 
 ### Audio translation
 
-1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, BigModel/Z.ai's `glm-asr-2512`, or any Whisper-compatible endpoint such as a self-hosted [speaches](https://github.com/fedirz/speaches) server).
+1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, BigModel/Z.ai's `glm-asr-2512`, MiniMax's `asr-1.0`, or any endpoint serving OpenAI's `/audio/transcriptions` API such as a self-hosted [speaches](https://github.com/fedirz/speaches) server).
 2. In the side panel, switch to **Audio** and open or drop an audio file (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
 3. Click **Translate**: the file is transcribed first, then the transcript is translated like any other text — both are shown, with timestamps when the transcription service provides them.
 
@@ -175,7 +175,7 @@ If shortcuts do nothing, open your browser’s extension shortcut settings and a
 - **Disable thinking** (LLM providers) — Reduces reasoning output for faster translation (on by default for Ollama/LM Studio).
 - **Image support** (LLM providers) — The provider accepts images for image translation (on by default; turn off for text-only models). Requires a vision-capable model.
 - **Convert image formats** (LLM providers with image support) — Sends images as PNG or JPEG instead of their original format. Turn it on when the backend cannot decode formats such as WebP; lossless or transparent images become PNG, the rest JPEG. Off by default.
-- **Speech-to-Text Providers** — Providers for the side panel's audio mode, separate from the translation providers. Any endpoint with the Whisper-compatible `/audio/transcriptions` API works (OpenAI, self-hosted servers). One provider is used at a time (**Set as default**).
+- **Speech-to-Text Providers** — Providers for the side panel's audio mode, separate from the translation providers. Two protocols: OpenAI-compatible `/audio/transcriptions` (OpenAI, Zhipu, self-hosted servers) and MiniMax's `/speech_to_text`. One provider is used at a time (**Set as default**).
 - **Translation cache** — Shows the cached entry count and storage used. **Clear Cache** (confirmed) removes every entry so the same text can be requested from the provider again.
 
 API keys and settings are stored in **`browser.storage.local`** on your device only; they are not sent to LinguaLens servers (there are none).
@@ -219,7 +219,7 @@ LinguaLens does not run its own translation servers; text is sent only to provid
 - Very large pages may take time and many API calls when using full-page translation.
 - Image translation needs a vision-capable model; text-only models return an error. Images over 20 MB are rejected; other images may be downscaled to a 1568 px long edge before being sent to the provider as base64. Page-scoped `blob:` URLs and images behind hotlink protection may fail to load.
 - Some backends cannot decode WebP. LM Studio needs `ffmpeg` and `ffprobe` on its `PATH` for that; alternatively turn on **Convert image formats** for the provider.
-- Audio translation accepts files up to 25 MB (roughly 25 minutes of speech); longer recordings need client-side segmentation, which is not implemented yet. Individual services may impose tighter limits — BigModel/Z.ai's GLM-ASR accepts at most 30 seconds per file. Timestamped transcripts require a transcription service that supports OpenAI's `verbose_json` response format.
+- Audio translation accepts files up to 25 MB (roughly 25 minutes of speech); longer recordings need client-side segmentation, which is not implemented yet. Individual services may impose tighter limits — BigModel/Z.ai's GLM-ASR accepts at most 30 seconds per file, MiniMax's ASR at most 500 seconds and 50 MB. Timestamped transcripts require a transcription service that supports OpenAI's `verbose_json` response format.
 - Small translation-only models may occasionally translate parts of a long system prompt instead of your text. Use the **Compact (small models)** or **Dedicated (translation models)** prompt template for such providers.
 - Firefox build uses Manifest V2; feature parity with Chrome is not guaranteed (no side panel).
 - Side panel requires Chromium 114+.

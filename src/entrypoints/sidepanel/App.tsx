@@ -648,9 +648,9 @@ export function App() {
 
   /**
    * Transcribe the loaded audio, then translate the transcript. Two stages,
-   * two providers: the STT provider (one-shot message — the Whisper protocol
-   * has no streaming here) produces the transcript, which then flows through
-   * the regular streaming text pipeline, so the translation half is literally
+   * two providers: the STT provider (one-shot message — neither STT protocol
+   * streams here) produces the transcript, which then flows through the
+   * regular streaming text pipeline, so the translation half is literally
    * `translateText` — history, cancel semantics and streaming included.
    */
   const translateAudio = async () => {

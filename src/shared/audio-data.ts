@@ -7,9 +7,9 @@
 
 /**
  * Maximum accepted source audio size, in bytes. Matches the 25 MB limit of
- * OpenAI's `/audio/transcriptions` — the lowest common denominator of the
- * Whisper-compatible backends. Client-side segmentation (Step 1b) will lift
- * this for longer recordings.
+ * OpenAI's `/audio/transcriptions` — the lowest common denominator across the
+ * supported backends (MiniMax allows 50 MB). Client-side segmentation
+ * (Step 1b) will lift this for longer recordings.
  */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
@@ -112,8 +112,8 @@ export function formatDuration(seconds: number): string {
 
 /**
  * File extension for the multipart upload, derived from the sniffed MIME
- * type. Whisper-compatible servers infer the container from the filename, so
- * the part must carry a plausible one. Falls back to the MIME subtype.
+ * type. STT servers infer the container from the filename, so the part must
+ * carry a plausible one. Falls back to the MIME subtype.
  */
 export function audioExtensionForMime(mimeType: string): string {
   const map: Record<string, string> = {

@@ -105,8 +105,9 @@
     "sttSectionDesc": "Wandeln eine Audiodatei in Text um, den Ihre Übersetzungsanbieter anschließend übersetzen. Der Audiomodus im Seitenbereich benötigt einen davon.",
     "addSttProvider": "Anbieter für Spracherkennung hinzufügen",
     "noSttProviders": "Noch keine Anbieter für Spracherkennung",
-    "sttBaseUrlDesc": "Der Endpunkt muss die Whisper-kompatible <code>/audio/transcriptions</code>-API anbieten — OpenAI oder ein selbst gehosteter Server wie speaches.",
-    "sttModelDesc": "Das Spracherkennungsmodell, zum Beispiel <code>whisper-1</code>. Die meisten Endpunkte verlangen es; nur Server mit einem einzigen Modell können es leer lassen.",
+    "sttBaseUrlDescOpenai": "Muss ein Endpunkt mit <code>/audio/transcriptions</code> sein, zum Beispiel ein selbst gehosteter speaches-Server. Das Protokoll wird beim Hinzufügen festgelegt; die URL muss weiterhin dazu passen.",
+    "sttBaseUrlDescMinimax": "Muss ein Endpunkt mit <code>/speech_to_text</code> sein — <code>api.minimax.cn</code> oder <code>api.minimax.io</code>. Das Protokoll wird beim Hinzufügen festgelegt; die URL muss weiterhin dazu passen.",
+    "sttModelDesc": "Das Spracherkennungsmodell. Die meisten Endpunkte verlangen es; nur Server mit einem einzigen Modell können es leer lassen.",
     "sttVerified": "Verbindung OK",
     "promptTemplate": "Übersetzungs-Prompt-Vorlage",
     "promptTemplateDesc": "System-Prompt für LLM-Anbieter anpassen. Verfügbare Variablen:",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google Übersetzer",
     "custom": "Benutzerdefiniert"
+  },
+  "sttProtocols": {
+    "openai-audio": "OpenAI-kompatibel",
+    "minimax": "MiniMax"
   }
 }

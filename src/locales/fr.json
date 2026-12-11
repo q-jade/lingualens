@@ -105,8 +105,9 @@
     "sttSectionDesc": "Convertissent un fichier audio en texte, que vos fournisseurs de traduction traduisent ensuite. Le mode audio du panneau latéral en requiert un.",
     "addSttProvider": "Ajouter un fournisseur de transcription",
     "noSttProviders": "Aucun fournisseur de transcription pour le moment",
-    "sttBaseUrlDesc": "Le point d’entrée doit proposer l’API <code>/audio/transcriptions</code> compatible Whisper — OpenAI, ou un serveur auto-hébergé comme speaches.",
-    "sttModelDesc": "Le modèle de reconnaissance vocale, par exemple <code>whisper-1</code>. La plupart des points d’entrée l’exigent ; seuls les serveurs à modèle unique peuvent le laisser vide.",
+    "sttBaseUrlDescOpenai": "Doit être un point d’entrée servant <code>/audio/transcriptions</code>, par exemple un serveur speaches auto-hébergé. Le protocole est fixé à l’ajout : l’URL doit continuer à lui correspondre.",
+    "sttBaseUrlDescMinimax": "Doit être un point d’entrée servant <code>/speech_to_text</code> — <code>api.minimax.cn</code> ou <code>api.minimax.io</code>. Le protocole est fixé à l’ajout : l’URL doit continuer à lui correspondre.",
+    "sttModelDesc": "Le modèle de reconnaissance vocale. La plupart des points d’entrée l’exigent ; seuls les serveurs à modèle unique peuvent le laisser vide.",
     "sttVerified": "Connexion OK",
     "promptTemplate": "Modèle de prompt de traduction",
     "promptTemplateDesc": "Personnalisez le prompt système pour les fournisseurs LLM. Variables disponibles :",
@@ -231,5 +232,9 @@
     "deepl": "DeepL",
     "google": "Google Traduction",
     "custom": "Personnalisé"
+  },
+  "sttProtocols": {
+    "openai-audio": "Compatible OpenAI",
+    "minimax": "MiniMax"
   }
 }

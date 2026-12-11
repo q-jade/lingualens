@@ -46,15 +46,17 @@ export interface TranslateResult {
 }
 
 /**
- * Wire protocol of a speech-to-text provider. Only the Whisper-compatible
- * multipart endpoint exists today; the union leaves room for streaming
- * protocols (e.g. DeepL Voice WebSocket) without touching stored configs.
+ * Wire protocol of a speech-to-text provider. Chosen when the provider is
+ * added (via a preset) and fixed afterwards — a base URL edit cannot change
+ * the protocol, because generic URLs carry no distinguishing feature. The
+ * union leaves room for streaming protocols (e.g. DeepL Voice WebSocket)
+ * without touching stored configs.
  */
-export type SttProtocol = 'openai-audio';
+export type SttProtocol = 'openai-audio' | 'minimax';
 
 /**
  * Speech-to-text provider — an entity PARALLEL to translation providers, not
- * a flag on them: under the Whisper protocol the transcription model is never
+ * a flag on them: under an STT protocol the transcription model is never
  * the chat model, and pure-STT servers (self-hosted gateways) have no chat
  * capability at all, so they must not pollute the translation provider chain.
  * Deliberately carries no prompt/thinking/image fields — none apply to ASR.
