@@ -832,6 +832,9 @@ export function App() {
     setTranslating(false);
     // History only holds text translations.
     setInputMode('text');
+    // A transcript left over from audio mode describes a source that is about
+    // to be replaced — it must not sit above the loaded entry's translation.
+    setTranscript(null);
     // Same reasoning as switchInputMode: a load failure from the source being
     // replaced must not survive over the loaded entry.
     setSourceError(null);
@@ -1163,62 +1166,71 @@ export function App() {
 
             {/* Translation result */}
             <div className="flex flex-col min-h-0" style={{ flex: `${1 - splitRatio} 1 0%` }}>
-              {error && <div className="ll-error px-4 py-3 text-sm">{error}</div>}
-              {!error && (
-                <div className="flex-1 overflow-y-auto px-4 py-3 bg-gray-50/60">
-                  {/* Transcript of the audio mode — the source text the
-                      translation below is being produced from. Timestamps
-                      render only when the STT backend provided them
-                      (verbose_json); otherwise segments are plain paragraphs. */}
-                  {transcript && transcript.length > 0 && (
-                    <div className="mb-3 pb-3 border-b border-gray-200">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <span className="text-[calc(var(--ll-u)*10)] font-medium text-gray-400 uppercase tracking-wide">
-                          {t('sidepanel.transcriptLabel')}
-                        </span>
-                        <CopyButton
-                          text={transcript.map((s) => s.text).join('\n')}
-                          label={t('sidepanel.copy')}
-                          className="text-[calc(var(--ll-u)*10)] text-gray-400 hover:text-blue-500"
-                        />
-                      </div>
-                      <div className="max-h-40 overflow-y-auto space-y-1">
-                        {transcript.map((seg, i) => (
-                          <p key={i} className="text-[calc(var(--ll-u)*11)] text-gray-500 leading-relaxed">
-                            {typeof seg.start === 'number' && (
-                              <span className="tabular-nums text-gray-400 mr-1.5">
-                                [{formatDuration(seg.start)}]
-                              </span>
-                            )}
-                            {seg.text}
-                          </p>
-                        ))}
-                      </div>
+              <div className="flex-1 overflow-y-auto px-4 py-3 bg-gray-50/60">
+                {/* Transcript of the audio mode — the source text the
+                    translation below is being produced from. Timestamps
+                    render only when the STT backend provided them
+                    (verbose_json); otherwise segments are plain paragraphs. */}
+                {transcript && transcript.length > 0 && (
+                  <div className="mb-3 pb-3 border-b border-gray-200">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className="text-[calc(var(--ll-u)*10)] font-medium text-gray-400 uppercase tracking-wide">
+                        {t('sidepanel.transcriptLabel')}
+                      </span>
+                      <CopyButton
+                        text={transcript.map((s) => s.text).join('\n')}
+                        label={t('sidepanel.copy')}
+                        className="text-[calc(var(--ll-u)*10)] text-gray-400 hover:text-blue-500"
+                      />
                     </div>
-                  )}
-                  {/* Translation takes precedence over the spinner: with
-                      streaming, chunks arrive while `translating` is still
-                      true — hiding the text behind the spinner would defeat
-                      the purpose of streaming. The spinner only covers the
-                      empty first-token wait; while text is visible the
-                      translate button's spinner signals the ongoing work. */}
-                  {translation ? (
-                    <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{translation}</p>
-                  ) : transcribing ? (
-                    <div className="flex items-center gap-2 text-sm text-gray-400">
-                      <span className="ll-spinner" />
-                      {t('sidepanel.transcribing')}
+                    <div className="max-h-40 overflow-y-auto space-y-1">
+                      {transcript.map((seg, i) => (
+                        <p key={i} className="text-[calc(var(--ll-u)*11)] text-gray-500 leading-relaxed">
+                          {typeof seg.start === 'number' && (
+                            <span className="tabular-nums text-gray-400 mr-1.5">
+                              [{formatDuration(seg.start)}]
+                            </span>
+                          )}
+                          {seg.text}
+                        </p>
+                      ))}
                     </div>
-                  ) : translating ? (
-                    <div className="flex items-center gap-2 text-sm text-gray-400">
-                      <span className="ll-spinner" />
-                      {t('sidepanel.translating')}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-gray-400">{t('sidepanel.translationPlaceholder')}</p>
-                  )}
-                </div>
-              )}
+                  </div>
+                )}
+                {/* The transcript above is a SOURCE, not a result, so an
+                    error never hides it. It is only non-empty when STT
+                    already succeeded (segments and `text` come from the same
+                    normalization — see segmentsFromResponse in stt.ts), and
+                    `translateAudio` clears it before every attempt, so an
+                    error beside a transcript can only be a TRANSLATION
+                    failure. Keeping what was heard on screen is exactly what
+                    matters then, so `error` replaces the translation slot
+                    only instead of the whole result pane.
+
+                    Translation takes precedence over the spinner: with
+                    streaming, chunks arrive while `translating` is still
+                    true — hiding the text behind the spinner would defeat
+                    the purpose of streaming. The spinner only covers the
+                    empty first-token wait; while text is visible the
+                    translate button's spinner signals the ongoing work. */}
+                {error ? (
+                  <div className="ll-error rounded px-3 py-2 text-sm">{error}</div>
+                ) : translation ? (
+                  <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">{translation}</p>
+                ) : transcribing ? (
+                  <div className="flex items-center gap-2 text-sm text-gray-400">
+                    <span className="ll-spinner" />
+                    {t('sidepanel.transcribing')}
+                  </div>
+                ) : translating ? (
+                  <div className="flex items-center gap-2 text-sm text-gray-400">
+                    <span className="ll-spinner" />
+                    {t('sidepanel.translating')}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-400">{t('sidepanel.translationPlaceholder')}</p>
+                )}
+              </div>
               {translation && !translating && (
                 <CopyButton
                   key={translation}
