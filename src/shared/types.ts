@@ -94,7 +94,14 @@ export interface TranscriptSegment {
 export interface TranscribeRequest {
   audio: string;
   mimeType: string;
-  cacheKey?: string;
+  /**
+   * Cache identity: the SHA-256 of the audio bytes. REQUIRED — an optional
+   * field invited callers to omit it, and the old empty-string fallback made
+   * every key-less request collide on one entry (one audio silently reusing
+   * another's transcript). The caller always has the digest; there is no
+   * meaningful transcription without one.
+   */
+  cacheKey: string;
   /** Source-language hint; unset/'auto' = let the ASR model detect. */
   language?: string;
 }

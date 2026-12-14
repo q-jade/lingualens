@@ -388,7 +388,7 @@ export async function handleTranscribeAudio(
     return { success: false, error: 'AUDIO_READ_FAILED' };
   }
 
-  const cacheKey = request.cacheKey ?? '';
+  const cacheKey = request.cacheKey;
   const sourceLang = request.language && request.language !== 'auto' ? request.language : 'auto';
   const promptTag = audioCachePromptTag(config);
 
