@@ -66,6 +66,7 @@
     "transcribing": "변환 중…",
     "transcriptLabel": "변환된 텍스트",
     "transcriptionFailed": "변환 실패",
+    "transcriptionTimeout": "변환 시간이 초과되었습니다. 더 짧은 오디오 파일이나 다른 제공자를 사용해 보세요.",
     "noSpeechInAudio": "오디오에서 음성을 찾을 수 없습니다."
   },
   "options": {

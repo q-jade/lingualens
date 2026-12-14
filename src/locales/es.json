@@ -66,6 +66,7 @@
     "transcribing": "Transcribiendo…",
     "transcriptLabel": "Transcripción",
     "transcriptionFailed": "Error de transcripción",
+    "transcriptionTimeout": "Se agotó el tiempo de transcripción. Prueba con un archivo de audio más corto o con otro proveedor.",
     "noSpeechInAudio": "No se encontró voz en el audio."
   },
   "options": {

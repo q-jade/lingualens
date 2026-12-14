@@ -66,6 +66,7 @@
     "transcribing": "Wird transkribiert…",
     "transcriptLabel": "Transkript",
     "transcriptionFailed": "Transkription fehlgeschlagen",
+    "transcriptionTimeout": "Zeitüberschreitung bei der Transkription. Versuchen Sie eine kürzere Audiodatei oder einen anderen Anbieter.",
     "noSpeechInAudio": "Im Audio wurde keine Sprache gefunden."
   },
   "options": {

@@ -66,6 +66,7 @@
     "transcribing": "Transcribing…",
     "transcriptLabel": "Transcript",
     "transcriptionFailed": "Transcription failed",
+    "transcriptionTimeout": "Transcription timed out. Try a shorter audio file or a different provider.",
     "noSpeechInAudio": "No speech found in the audio."
   },
   "options": {

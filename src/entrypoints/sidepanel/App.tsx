@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AppSettings, MessageResponse, RoutedSidepanelSelection, TranscribeResult, TranscriptSegment } from '../../shared/types';
+import type { AppSettings, MessageResponse, RoutedSidepanelSelection, TranscriptSegment } from '../../shared/types';
 import { SUPPORTED_LANGUAGES } from '../../shared/constants';
 import { getTranslatorLanguages, setTranslatorLanguages, subscribeTranslatorLanguages } from '../../shared/translator-languages';
 import { ProviderPicker } from '../../shared/ProviderPicker';
 import { CopyButton } from '../../shared/CopyButton';
 import { shortcutLabel } from '../../shared/shortcut';
 import { startImageStreamTranslate, startStreamTranslate } from '../../shared/stream-translate';
+import { startTranscribe } from '../../shared/transcribe';
 import { blobToDataUrl, downscaleImageBlob, fetchImageAsDataUrl, MAX_IMAGE_BYTES } from '../../shared/image-data';
 import { AUDIO_FILE_EXTENSION, formatDuration, MAX_AUDIO_BYTES, readAudioDuration, sha256Hex, sniffAudioMimeFromBytes } from '../../shared/audio-data';
 import { NO_TEXT_IN_IMAGE, visibleImageStreamText } from '../../shared/image-translation';
@@ -56,6 +57,7 @@ const ERROR_KEYS: Record<string, string> = {
   IMAGE_READ_FAILED: 'sidepanel.imageReadFailed',
   NO_STT_PROVIDER: 'sidepanel.noSttProvider',
   STT_FAILED: 'sidepanel.transcriptionFailed',
+  STT_TIMEOUT: 'sidepanel.transcriptionTimeout',
   AUDIO_READ_FAILED: 'sidepanel.audioReadFailed',
   AUDIO_TOO_LARGE: 'sidepanel.audioTooLarge',
 };
@@ -175,9 +177,11 @@ export function App() {
   targetLangRef.current = targetLang;
   historyRef.current = history;
   inputModeRef.current = inputMode;
-  // Cancel for the in-flight streaming request — a re-translate disconnects
-  // the old port (background aborts the request) before starting a new one.
-  const cancelStreamRef = useRef<(() => void) | null>(null);
+  // Cancel for the in-flight request. Translation streams and the one-shot
+  // transcription share this single slot because only one can be active:
+  // cancelling disconnects the port, which the background turns into an abort
+  // before the next request starts.
+  const cancelInFlightRef = useRef<(() => void) | null>(null);
 
   // Focus the input as soon as the panel opens so the user can start typing
   // immediately — and again whenever text mode becomes active, since the
@@ -270,12 +274,12 @@ export function App() {
 
     // A newer request owns the panel: cancel the previous stream first so
     // the background aborts its request instead of racing this one.
-    cancelStreamRef.current?.();
+    cancelInFlightRef.current?.();
     setTranslating(true);
     setError(null);
     setTranslation('');
 
-    cancelStreamRef.current = startStreamTranslate(
+    cancelInFlightRef.current = startStreamTranslate(
       { text: trimmed, sourceLang: srcLang, targetLang: dstLang, applyAdditionalPrompt: true },
       {
         // Incremental render — this is the point of streaming.
@@ -287,7 +291,7 @@ export function App() {
         onDone: (result) => {
           setTranslation(result.translated);
           setTranslating(false);
-          cancelStreamRef.current = null;
+          cancelInFlightRef.current = null;
 
           if (skipHistory) return;
 
@@ -318,20 +322,22 @@ export function App() {
         onError: (err) => {
           setError(translateError(err));
           setTranslating(false);
-          cancelStreamRef.current = null;
+          cancelInFlightRef.current = null;
         },
       },
     );
   };
 
   /**
-   * Drop whatever the result area shows and abort its stream. Source and
-   * result are one surface: replacing the source invalidates the result.
+   * Drop whatever the result area shows and abort the in-flight request (a
+   * translation stream OR a transcription). Source and result are one surface:
+   * replacing the source invalidates the result.
    */
   const resetResult = () => {
-    cancelStreamRef.current?.();
-    cancelStreamRef.current = null;
+    cancelInFlightRef.current?.();
+    cancelInFlightRef.current = null;
     setTranslating(false);
+    setTranscribing(false);
     setTranslation('');
     setError(null);
     setTranscript(null);
@@ -605,14 +611,14 @@ export function App() {
 
     // A newer request owns the result area: cancel the previous stream so the
     // background aborts it instead of racing this one.
-    cancelStreamRef.current?.();
-    cancelStreamRef.current = null;
+    cancelInFlightRef.current?.();
+    cancelInFlightRef.current = null;
     setTranslating(true);
     setError(null);
     setTranslation('');
 
     let accumulated = '';
-    cancelStreamRef.current = startImageStreamTranslate(
+    cancelInFlightRef.current = startImageStreamTranslate(
       // The pixels ARE the identity: there is no URL to key on, so the data URL
       // doubles as the cache key. `imageUrl` stays empty instead of repeating
       // it — providers read `image` only, and the cache falls back to
@@ -629,7 +635,7 @@ export function App() {
         // accumulated deltas to match the non-streaming render, and map an
         // exact sentinel to the localized message.
         onDone: (result) => {
-          cancelStreamRef.current = null;
+          cancelInFlightRef.current = null;
           setTranslation(
             result.translated === NO_TEXT_IN_IMAGE
               ? t('sidepanel.noTextInImage')
@@ -638,7 +644,7 @@ export function App() {
           setTranslating(false);
         },
         onError: (err) => {
-          cancelStreamRef.current = null;
+          cancelInFlightRef.current = null;
           setError(translateError(err));
           setTranslating(false);
         },
@@ -648,58 +654,55 @@ export function App() {
 
   /**
    * Transcribe the loaded audio, then translate the transcript. Two stages,
-   * two providers: the STT provider (one-shot message — neither STT protocol
-   * streams here) produces the transcript, which then flows through the
-   * regular streaming text pipeline, so the translation half is literally
-   * `translateText` — history, cancel semantics and streaming included.
+   * two providers: the STT provider (one-shot over the transcription port, so
+   * closing the panel or switching modes aborts the upload) produces the
+   * transcript, which then flows through the regular streaming text pipeline,
+   * so the translation half is literally `translateText` — history, cancel
+   * semantics and streaming included.
    */
-  const translateAudio = async () => {
+  const translateAudio = () => {
     if (!audio) return;
     const srcLang = sourceLangRef.current;
     const dstLang = targetLangRef.current;
     if (!srcLang || !dstLang) return;
 
-    cancelStreamRef.current?.();
-    cancelStreamRef.current = null;
+    cancelInFlightRef.current?.();
+    cancelInFlightRef.current = null;
     setTranscribing(true);
     setError(null);
     setTranslation('');
     setTranscript(null);
 
-    let result: TranscribeResult;
-    try {
-      const res: MessageResponse<TranscribeResult> = await browser.runtime.sendMessage({
-        type: 'TRANSCRIBE_AUDIO',
-        payload: {
-          audio: audio.dataUrl,
-          mimeType: audio.mimeType,
-          cacheKey: audio.sha256,
-          // 'auto' means "let the ASR model detect" — send nothing.
-          language: srcLang === 'auto' ? undefined : srcLang,
+    cancelInFlightRef.current = startTranscribe(
+      {
+        audio: audio.dataUrl,
+        mimeType: audio.mimeType,
+        cacheKey: audio.sha256,
+        // 'auto' means "let the ASR model detect" — send nothing.
+        language: srcLang === 'auto' ? undefined : srcLang,
+      },
+      {
+        onDone: (result) => {
+          cancelInFlightRef.current = null;
+          setTranscribing(false);
+          if (!result.text.trim()) {
+            // Silence / no speech: a valid result, not an error — but there
+            // is nothing to translate.
+            setTranscript([]);
+            setTranslation(t('sidepanel.noSpeechInAudio'));
+            return;
+          }
+          setTranscript(result.segments);
+          // The transcript is now plain text: reuse the streaming path.
+          translateText(result.text, srcLang, dstLang, true);
         },
-      });
-      if (!res?.success) {
-        setError(translateError(res?.error));
-        return;
-      }
-      result = res.data;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('sidepanel.transcriptionFailed'));
-      return;
-    } finally {
-      setTranscribing(false);
-    }
-
-    if (!result.text.trim()) {
-      // Silence / no speech: a valid result, not an error — but there is
-      // nothing to translate.
-      setTranscript([]);
-      setTranslation(t('sidepanel.noSpeechInAudio'));
-      return;
-    }
-    setTranscript(result.segments);
-    // The transcript is now plain text: reuse the streaming translation path.
-    translateText(result.text, srcLang, dstLang, true);
+        onError: (err) => {
+          cancelInFlightRef.current = null;
+          setError(translateError(err));
+          setTranscribing(false);
+        },
+      },
+    );
   };
 
   /**
@@ -709,7 +712,7 @@ export function App() {
    */
   const handleTranslate = () => {
     if (inputMode === 'image') translateImage();
-    else if (inputMode === 'audio') void translateAudio();
+    else if (inputMode === 'audio') translateAudio();
     else void translateText(sourceText);
   };
 
@@ -813,8 +816,8 @@ export function App() {
     if (!langsReady || sourceLang === 'auto' || inputMode !== 'text') return;
     // The swap overwrites the result area — a still-running stream would
     // append its late chunks onto the swapped text. Kill it first.
-    cancelStreamRef.current?.();
-    cancelStreamRef.current = null;
+    cancelInFlightRef.current?.();
+    cancelInFlightRef.current = null;
     const nextSource = targetLang;
     const nextTarget = sourceLang;
     setSourceLang(nextSource);
@@ -827,8 +830,8 @@ export function App() {
   const loadHistoryEntry = (entry: HistoryEntry) => {
     // Same protection as swapLanguages: the loaded entry owns the result
     // area now, a stale stream must not append onto it.
-    cancelStreamRef.current?.();
-    cancelStreamRef.current = null;
+    cancelInFlightRef.current?.();
+    cancelInFlightRef.current = null;
     setTranslating(false);
     // History only holds text translations.
     setInputMode('text');

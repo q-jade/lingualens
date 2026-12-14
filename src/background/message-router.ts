@@ -1,7 +1,7 @@
 import { ProviderManager } from '../providers/manager';
 import { createSttProvider, isSttCapabilityRejection } from '../providers/stt';
 import { getCached, setCache, clearCache as clearTranslationCache, getCacheStats } from './cache';
-import type { AppSettings, ProviderConfig, SttProviderConfig, TranslateRequest, TranslateImageRequest, TranscribeRequest, TranscribeResult, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, CacheStats } from '../shared/types';
+import type { AppSettings, ProviderConfig, SttProviderConfig, TranslateRequest, TranslateImageRequest, TranscribeRequest, TranscribeResult, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, TranscribePortMessage, CacheStats } from '../shared/types';
 import type { PromptOverrides, TranslateCallOptions } from '../providers/base';
 import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, DEFAULT_IMAGE_TRANSLATION_PROMPT } from '../shared/constants';
 import { isLlmProvider } from '../providers/thinking';
@@ -360,6 +360,15 @@ function verboseJsonHealthKey(sttId: string): string {
 }
 
 /**
+ * Upper bound for one transcription, enforced by the port handler (the
+ * message path has no cancellation channel). Generous on purpose: a 25 MB file
+ * on a slow uplink plus inference on a self-hosted CPU gateway can take
+ * minutes; the bound exists to stop a request that never answers, not to
+ * police normal use.
+ */
+const STT_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
  * Transcribe an audio file (one-shot — neither STT protocol streams here).
  * Two-level caching falls out of the pipeline shape: the transcript is cached
  * here under the `audio:` namespace, and the translation the side panel kicks
@@ -375,9 +384,15 @@ function verboseJsonHealthKey(sttId: string): string {
  * - `minimax` — documented as always supported, so it is simply requested.
  *   The provider never reports a capability rejection, and there is nothing to
  *   degrade from.
+ *
+ * `signal` is optional so the one-shot `TRANSCRIBE_AUDIO` message keeps
+ * working unchanged; the port path always passes one, so closing the panel
+ * (or the timeout firing) aborts the upload instead of letting it run to
+ * completion invisibly.
  */
-export async function handleTranscribeAudio(
+async function runTranscription(
   request: TranscribeRequest,
+  signal?: AbortSignal,
 ): Promise<MessageResponse<TranscribeResult>> {
   const settings = await getSettings();
   const config = resolveSttProvider(settings);
@@ -407,14 +422,14 @@ export async function handleTranscribeAudio(
 
     let segments;
     try {
-      segments = await stt.transcribe(request, { verboseJson: wantVerbose });
+      segments = await stt.transcribe(request, { verboseJson: wantVerbose, signal });
       if (canDegrade && wantVerbose) streamHealth.recordSuccess(healthKey);
     } catch (err) {
       // Capability rejection of the verbose_json field → retry once without
       // it and remember the downgrade. Transient failures propagate as-is.
       if (!canDegrade || !wantVerbose || !isSttCapabilityRejection(err)) throw err;
       streamHealth.recordCapabilityFailure(healthKey);
-      segments = await stt.transcribe(request, { verboseJson: false });
+      segments = await stt.transcribe(request, { verboseJson: false, signal });
     }
 
     const result: TranscribeResult = {
@@ -435,6 +450,67 @@ export async function handleTranscribeAudio(
       error: err instanceof Error ? err.message : 'STT_FAILED',
     };
   }
+}
+
+/** One-shot entry point kept for `TRANSCRIBE_AUDIO`; see runTranscription. */
+export async function handleTranscribeAudio(
+  request: TranscribeRequest,
+): Promise<MessageResponse<TranscribeResult>> {
+  return runTranscription(request);
+}
+
+/**
+ * Transcription over a long-lived `transcribe-audio` Port. The protocol is
+ * one-shot — a single `done`/`error` — but the PORT is what makes the request
+ * cancellable: `runtime.sendMessage` cannot be aborted, so a closed panel or a
+ * superseded request kept uploading the whole file. `port.disconnect()` aborts
+ * the fetch; a timeout aborts it too and reports STT_TIMEOUT (the port is
+ * still alive in that case, so the error can actually be shown).
+ */
+export function handleTranscribePort(port: Browser.runtime.Port): void {
+  port.onMessage.addListener(async (raw: unknown) => {
+    const msg = raw as TranscribePortMessage;
+    if (msg?.type !== 'start') return;
+    const request = msg.payload as TranscribeRequest;
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const post = (message: TranscribePortMessage): void => {
+      try {
+        port.postMessage(message);
+      } catch {
+        /* port already disconnected */
+      }
+    };
+
+    port.onDisconnect.addListener(() => controller.abort());
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, STT_TIMEOUT_MS);
+
+    try {
+      const res = await runTranscription(request, controller.signal);
+      // A disconnect aborts silently (the UI is gone); a timeout still has a
+      // listening panel, so it gets an explicit error instead of a spinner.
+      if (controller.signal.aborted) {
+        if (timedOut) post({ type: 'error', error: 'STT_TIMEOUT' });
+        return;
+      }
+      post(res.success
+        ? { type: 'done', result: res.data }
+        : { type: 'error', error: res.error });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        post({ type: 'error', error: err instanceof Error ? err.message : 'STT_FAILED' });
+      } else if (timedOut) {
+        post({ type: 'error', error: 'STT_TIMEOUT' });
+      }
+      // UI cancelled — stay silent
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 }
 
 export async function handleVerifySttConfig(

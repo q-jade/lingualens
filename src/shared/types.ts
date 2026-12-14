@@ -156,6 +156,20 @@ export type StreamPortMessages<P> =
 export type StreamPortMessage = StreamPortMessages<TranslateRequest>;
 export type ImageStreamPortMessage = StreamPortMessages<TranslateImageRequest>;
 
+/**
+ * Port name of the transcription channel. The protocol is one-shot — one
+ * `start`, answered by exactly one `done` or `error` — but it still travels
+ * over a Port because that is the only cancellation channel: a port
+ * disconnect aborts the upload, which `runtime.sendMessage` cannot do.
+ */
+export const TRANSCRIBE_PORT_NAME = 'transcribe-audio';
+
+/** Messages on the transcription port (one-shot, unlike the stream ports). */
+export type TranscribePortMessage =
+  | { type: 'start'; payload: TranscribeRequest }
+  | { type: 'done'; result: TranscribeResult }
+  | { type: 'error'; error: string };
+
 export interface ProviderConfig {
   id: string;
   /**

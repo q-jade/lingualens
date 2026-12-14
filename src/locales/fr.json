@@ -66,6 +66,7 @@
     "transcribing": "Transcription…",
     "transcriptLabel": "Transcription",
     "transcriptionFailed": "Échec de la transcription",
+    "transcriptionTimeout": "Délai de transcription dépassé. Essayez un fichier audio plus court ou un autre fournisseur.",
     "noSpeechInAudio": "Aucune parole détectée dans l’audio."
   },
   "options": {

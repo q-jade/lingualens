@@ -66,6 +66,7 @@
     "transcribing": "正在转写…",
     "transcriptLabel": "转写文本",
     "transcriptionFailed": "转写失败",
+    "transcriptionTimeout": "转写超时。请尝试更短的音频文件或更换提供者。",
     "noSpeechInAudio": "音频中没有检测到语音。"
   },
   "options": {

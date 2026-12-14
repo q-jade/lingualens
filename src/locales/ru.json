@@ -66,6 +66,7 @@
     "transcribing": "Распознавание…",
     "transcriptLabel": "Расшифровка",
     "transcriptionFailed": "Ошибка распознавания",
+    "transcriptionTimeout": "Время ожидания расшифровки истекло. Попробуйте более короткий аудиофайл или другого поставщика.",
     "noSpeechInAudio": "В аудио не найдено речи."
   },
   "options": {

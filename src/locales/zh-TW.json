@@ -66,6 +66,7 @@
     "transcribing": "正在轉寫…",
     "transcriptLabel": "轉寫文字",
     "transcriptionFailed": "轉寫失敗",
+    "transcriptionTimeout": "轉寫逾時。請嘗試更短的音訊檔案或更換提供者。",
     "noSpeechInAudio": "音訊中沒有偵測到語音。"
   },
   "options": {

@@ -66,6 +66,7 @@
     "transcribing": "文字起こし中…",
     "transcriptLabel": "文字起こし",
     "transcriptionFailed": "文字起こしに失敗しました",
+    "transcriptionTimeout": "文字起こしがタイムアウトしました。より短い音声ファイルか別のプロバイダーをお試しください。",
     "noSpeechInAudio": "音声に話し声が見つかりませんでした。"
   },
   "options": {
