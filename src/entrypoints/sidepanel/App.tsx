@@ -8,8 +8,9 @@ import { CopyButton } from '../../shared/CopyButton';
 import { shortcutLabel } from '../../shared/shortcut';
 import { startImageStreamTranslate, startStreamTranslate } from '../../shared/stream-translate';
 import { startTranscribe } from '../../shared/transcribe';
-import { blobToDataUrl, downscaleImageBlob, fetchImageAsDataUrl, MAX_IMAGE_BYTES } from '../../shared/image-data';
+import { blobToDataUrl, downscaleImageBlob, fetchImageAsDataUrl, IMAGE_FILE_EXTENSION, MAX_IMAGE_BYTES } from '../../shared/image-data';
 import { AUDIO_FILE_EXTENSION, fetchAudioAsDataUrl, formatDuration, MAX_AUDIO_BYTES, readAudioDuration, sha256Hex, sniffAudioMimeFromBytes } from '../../shared/audio-data';
+import { extractSingleUrl, isBlobUrl, mediaKindFromExtension, probeMediaKind } from '../../shared/media-url';
 import { NO_TEXT_IN_IMAGE, visibleImageStreamText } from '../../shared/image-translation';
 
 interface HistoryEntry {
@@ -68,7 +69,6 @@ const ERROR_KEYS: Record<string, string> = {
  */
 const MAX_TEXT_BYTES = 1024 * 1024;
 const TEXT_FILE_EXTENSION = /\.(txt|md|markdown|json|csv|tsv|log|srt|vtt|ya?ml|xml|html?|ini|conf|properties)$/i;
-const IMAGE_FILE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
 
 /**
  * How long a source-load failure stays on screen. A failed load leaves the
@@ -182,6 +182,10 @@ export function App() {
   // cancelling disconnects the port, which the background turns into an abort
   // before the next request starts.
   const cancelInFlightRef = useRef<(() => void) | null>(null);
+  // Token for an in-flight extensionless-URL HEAD probe. Every action that
+  // changes what the panel shows bumps it, so a late probe result is ignored
+  // instead of overriding the user's newer action.
+  const probeTokenRef = useRef(0);
 
   // Focus the input as soon as the panel opens so the user can start typing
   // immediately — and again whenever text mode becomes active, since the
@@ -334,6 +338,7 @@ export function App() {
    * replacing the source invalidates the result.
    */
   const resetResult = () => {
+    probeTokenRef.current += 1;
     cancelInFlightRef.current?.();
     cancelInFlightRef.current = null;
     setTranslating(false);
@@ -354,6 +359,9 @@ export function App() {
 
   const loadImageFile = async (file: File) => {
     setSourceError(null);
+    // Switch before validating/reading so the loading spinner and any failure
+    // appear in the mode the result will land in.
+    switchInputMode('image');
     if (file.size > MAX_IMAGE_BYTES) {
       setSourceError(t('sidepanel.imageTooLarge'));
       return;
@@ -364,7 +372,6 @@ export function App() {
       // 1568 px long edge internally anyway, so this only cuts payload size.
       const dataUrl = await blobToDataUrl(await downscaleImageBlob(file));
       const size = await readImageSize(dataUrl);
-      switchInputMode('image');
       // Replacing the image also invalidates a result for the previous one.
       resetResult();
       setImage({ dataUrl, name: file.name || t('sidepanel.modeImage'), ...size });
@@ -375,14 +382,18 @@ export function App() {
     }
   };
 
-  /** Load an image by URL (dragged from a web page, which yields no file). */
+  /** Load an image by URL (dragged from a web page, or a pasted/loaded link). */
   const loadImageUrl = async (url: string) => {
     setSourceError(null);
+    // Switch before fetching so the loading spinner appears in the mode the
+    // result will land in, even when this request fails.
+    switchInputMode('image');
     setLoadingImage(true);
     try {
       const dataUrl = await fetchImageAsDataUrl(url);
       const size = await readImageSize(dataUrl);
-      switchInputMode('image');
+      // Only a successful load replaces the source and invalidates the result;
+      // a failed fetch leaves the previous image and its translation intact.
       resetResult();
       setImage({ dataUrl, name: imageNameFromUrl(url), ...size });
     } catch (err) {
@@ -401,6 +412,9 @@ export function App() {
 
   const loadAudioFile = async (file: File) => {
     setSourceError(null);
+    // Switch before validating/reading so the loading spinner and any failure
+    // appear in the mode the result will land in.
+    switchInputMode('audio');
     if (file.size > MAX_AUDIO_BYTES) {
       setSourceError(t('sidepanel.audioTooLarge'));
       return;
@@ -425,7 +439,6 @@ export function App() {
       ]);
       // Display metadata only — a failed probe yields 0 and is not an error.
       const duration = await readAudioDuration(dataUrl);
-      switchInputMode('audio');
       resetResult();
       setAudio({
         dataUrl,
@@ -441,14 +454,16 @@ export function App() {
     }
   };
 
-  /** Load audio by URL (dragged from a web page, which yields no file). */
+  /** Load audio by URL (dragged from a web page, or a pasted/loaded link). */
   const loadAudioUrl = async (url: string) => {
     setSourceError(null);
+    switchInputMode('audio');
     setLoadingAudio(true);
     try {
       const { dataUrl, mimeType, sha256 } = await fetchAudioAsDataUrl(url);
       const duration = await readAudioDuration(dataUrl);
-      switchInputMode('audio');
+      // Only a successful load replaces the source and invalidates the result;
+      // a failed fetch leaves the previous audio and its translation intact.
       resetResult();
       setAudio({ dataUrl, name: imageNameFromUrl(url), mimeType, sha256, duration });
     } catch (err) {
@@ -467,6 +482,8 @@ export function App() {
 
   const loadTextFile = async (file: File) => {
     setSourceError(null);
+    // Switch before validating/reading so any failure appears in text mode.
+    switchInputMode('text');
     if (file.size > MAX_TEXT_BYTES) {
       setSourceError(t('sidepanel.textFileTooLarge'));
       return;
@@ -474,7 +491,6 @@ export function App() {
     try {
       const text = await file.text();
       resetResult();
-      setInputMode('text');
       setSourceText(text);
       textareaRef.current?.focus();
     } catch {
@@ -484,6 +500,7 @@ export function App() {
 
   /** Route a dropped/selected file by type: image → image mode, audio → audio mode, text → input box. */
   const handleFile = (file: File) => {
+    probeTokenRef.current += 1;
     const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSION.test(file.name);
     const isAudio = file.type.startsWith('audio/') || AUDIO_FILE_EXTENSION.test(file.name);
     const isText =
@@ -509,6 +526,48 @@ export function App() {
   };
 
   /**
+   * Route a media URL to audio or image mode. Extensions resolve
+   * synchronously; extensionless stream links fall back to a HEAD probe of
+   * Content-Type. The probe token makes a slow response harmless if the user
+   * has acted again meanwhile.
+   *
+   * `onUnsupported` runs when the URL is not media or the probe cannot tell:
+   * paste falls back to plain text, while an explicit "load link" click
+   * reports an error.
+   */
+  const routeMediaUrl = async (url: string, onUnsupported?: () => void) => {
+    const token = ++probeTokenRef.current;
+    if (isBlobUrl(url)) {
+      setSourceError(t('sidepanel.blobUrlUnsupported'));
+      return;
+    }
+    const byExtension = mediaKindFromExtension(url);
+    if (byExtension === 'audio') {
+      void loadAudioUrl(url);
+      return;
+    }
+    if (byExtension === 'image') {
+      void loadImageUrl(url);
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      onUnsupported?.();
+      return;
+    }
+    const probed = await probeMediaKind(url);
+    if (token !== probeTokenRef.current) return;
+    if (probed === 'audio') {
+      void loadAudioUrl(url);
+      return;
+    }
+    if (probed === 'image') {
+      void loadImageUrl(url);
+      return;
+    }
+    onUnsupported?.();
+  };
+
+  /**
    * Latest paste/drop actions for the document-level listeners registered
    * once below: the listeners must outlive re-renders, while their messages
    * need the current UI language.
@@ -516,16 +575,27 @@ export function App() {
   const dropActionsRef = useRef({
     file: (_file: File) => { },
     url: (_url: string) => { },
+    pasteUrl: (_url: string, _fallbackText: string) => { },
     failure: '',
   });
   dropActionsRef.current = {
     file: handleFile,
-    // A dragged web resource yields a URL, not a file: route by extension so
-    // an audio link opens in audio mode and anything else stays an image.
+    // A dragged web resource yields a URL, not a file: classify it by
+    // extension or Content-Type; an unrecognized URL keeps the existing image
+    // fallback.
     url: (url: string) =>
-      void (AUDIO_FILE_EXTENSION.test(url.split('?')[0].split('#')[0])
-        ? loadAudioUrl(url)
-        : loadImageUrl(url)),
+      void routeMediaUrl(url, () => void loadImageUrl(url)),
+    // A pasted link outside the textarea has no text-editing intent: route it
+    // like a drop, falling back to replacing the text source when the URL is
+    // not media.
+    pasteUrl: (url: string, fallbackText: string) =>
+      void routeMediaUrl(url, () => {
+        resetResult();
+        setSourceError(null);
+        setSourceText(fallbackText);
+        setInputMode('text');
+        textareaRef.current?.focus();
+      }),
     failure: t('sidepanel.imageFetchFailed'),
   };
 
@@ -550,20 +620,34 @@ export function App() {
         dropActionsRef.current.file(file);
         return;
       }
-      // No image/audio on the clipboard. The browser only delivers a text
-      // paste to the textarea when it actually has focus; anywhere else in
-      // text mode — and in image/audio modes, which have no textarea at all —
-      // the paste would be silently swallowed, so hand it to the text input
-      // instead (the modes are one surface).
+      // Textarea focus is an explicit "I am pasting text" signal: leave URLs
+      // to the browser's native paste instead of hijacking them. Text mode
+      // offers a separate "load link" button for turning a pasted URL into
+      // media.
       if (inputModeRef.current === 'text' && event.target === textareaRef.current) return;
+
       const text = data.getData('text/plain');
-      if (!text.trim()) return;
+      const uriLine = data
+        .getData('text/uri-list')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line && !line.startsWith('#'));
+      const rawText = text.trim() ? text : (uriLine ?? '');
+      if (!rawText.trim()) return;
+
+      const pastedUrl = extractSingleUrl(text) ?? (uriLine ? extractSingleUrl(uriLine) : null);
       event.preventDefault();
+      if (pastedUrl) {
+        dropActionsRef.current.pasteUrl(pastedUrl, rawText);
+        return;
+      }
+      probeTokenRef.current += 1;
       resetResult();
+      setSourceError(null);
       // Reaching here means focus is NOT in the textarea (that case returned
       // above for the browser's native paste), so the user is not editing —
       // replace the source instead of appending to it.
-      setSourceText(text);
+      setSourceText(rawText);
       setInputMode('text');
       textareaRef.current?.focus();
     };
@@ -743,6 +827,7 @@ export function App() {
    * (see resetResult).
    */
   const handleTranslate = () => {
+    probeTokenRef.current += 1;
     if (inputMode === 'image') translateImage();
     else if (inputMode === 'audio') translateAudio();
     else void translateText(sourceText);
@@ -779,6 +864,7 @@ export function App() {
   const routeSelectionToInput = (text: string, srcLang?: string, dstLang?: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    probeTokenRef.current += 1;
     // A routed selection is always text — it replaces whatever the source
     // showed, including an image.
     switchInputMode('text');
@@ -846,6 +932,7 @@ export function App() {
     // source text to exchange, so it is disabled there (see the button's
     // `disabled`).
     if (!langsReady || sourceLang === 'auto' || inputMode !== 'text') return;
+    probeTokenRef.current += 1;
     // The swap overwrites the result area — a still-running stream would
     // append its late chunks onto the swapped text. Kill it first.
     cancelInFlightRef.current?.();
@@ -860,6 +947,7 @@ export function App() {
   };
 
   const loadHistoryEntry = (entry: HistoryEntry) => {
+    probeTokenRef.current += 1;
     // Same protection as swapLanguages: the loaded entry owns the result
     // area now, a stale stream must not append onto it.
     cancelInFlightRef.current?.();
@@ -896,6 +984,8 @@ export function App() {
       payload: { defaultProvider: providerId, fallbackProviders: nextFallbackProviders },
     });
   };
+
+  const singleSourceUrl = extractSingleUrl(sourceText);
 
   return (
     <div className="relative flex flex-col h-full bg-white">
@@ -1038,7 +1128,10 @@ export function App() {
                 <textarea
                   ref={textareaRef}
                   value={sourceText}
-                  onChange={(e) => setSourceText(e.target.value)}
+                  onChange={(e) => {
+                    probeTokenRef.current += 1;
+                    setSourceText(e.target.value);
+                  }}
                   placeholder={t('sidepanel.placeholder')}
                   // Ctrl/Cmd+Enter is handled at the document level so all
                   // modes share one shortcut implementation.
@@ -1109,6 +1202,19 @@ export function App() {
                   {inputMode === 'text' ? (
                     <>
                       <span className="text-[calc(var(--ll-u)*10)] text-gray-400">{t('sidepanel.chars', { count: sourceText.length })}</span>
+                      {singleSourceUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void routeMediaUrl(singleSourceUrl, () =>
+                              setSourceError(t('sidepanel.unsupportedUrl')),
+                            )
+                          }
+                          className="text-[calc(var(--ll-u)*10)] font-medium text-blue-500 hover:text-blue-600 transition-colors"
+                        >
+                          {t('sidepanel.loadUrl')}
+                        </button>
+                      )}
                       {sourceText && (
                         <button
                           onClick={() => {

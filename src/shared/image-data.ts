@@ -15,6 +15,12 @@ const MAX_IMAGE_EDGE = 1568;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /**
+ * Image extensions recognized when the picker/drop supplied no MIME type, and
+ * when classifying a pasted or dragged link. Shared with media-url.ts.
+ */
+export const IMAGE_FILE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
+
+/**
  * Encode a blob as a data URL. Format-agnostic despite living here (audio
  * reuses it); `errorCode` names the media being read so callers map the
  * failure to the right message — the default keeps the image semantics.
