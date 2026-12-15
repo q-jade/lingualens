@@ -73,12 +73,18 @@ export async function fetchAudioAsDataUrl(
   url: string,
 ): Promise<{ dataUrl: string; mimeType: string; sha256: string }> {
   if (url.startsWith('data:')) {
-    // Already local: sniff and hash the embedded bytes.
+    // Already local: sniff and hash the embedded bytes. Re-encode with the
+    // sniffed MIME so a data URL carrying a generic type still decodes in an
+    // <audio> element (see the fetch branch below).
     const blob = await dataUrlToBlob(url);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const mimeType = sniffAudioMimeFromBytes(bytes);
     if (!mimeType) throw new Error('NOT_AN_AUDIO');
-    return { dataUrl: url, mimeType, sha256: await sha256Hex(bytes) };
+    const [dataUrl, sha256] = await Promise.all([
+      blobToDataUrl(new Blob([bytes], { type: mimeType }), 'AUDIO_READ_FAILED'),
+      sha256Hex(bytes),
+    ]);
+    return { dataUrl, mimeType, sha256 };
   }
   if (url.startsWith('blob:')) throw new Error('AUDIO_FETCH_FAILED');
 
@@ -96,8 +102,15 @@ export async function fetchAudioAsDataUrl(
   const mimeType = sniffAudioMimeFromBytes(bytes);
   if (!mimeType) throw new Error('NOT_AN_AUDIO');
 
+  // Re-wrap with the SNIFFED MIME before encoding: servers routinely serve
+  // audio as `application/octet-stream`, and `blobToDataUrl` would then emit
+  // `data:application/octet-stream;base64,…`. An <audio> element uses the data
+  // URL's MIME to pick a demuxer, so metadata (duration) fails to load and
+  // `readAudioDuration` resolves 0 — even though the bytes are valid. A local
+  // file avoids this because the browser derives `audio/*` from its extension.
+  const typedBlob = new Blob([bytes], { type: mimeType });
   const [dataUrl, sha256] = await Promise.all([
-    blobToDataUrl(blob, 'AUDIO_READ_FAILED'),
+    blobToDataUrl(typedBlob, 'AUDIO_READ_FAILED'),
     sha256Hex(bytes),
   ]);
   return { dataUrl, mimeType, sha256 };

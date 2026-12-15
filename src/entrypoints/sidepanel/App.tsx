@@ -418,7 +418,10 @@ export function App() {
       }
       const [sha256, dataUrl] = await Promise.all([
         sha256Hex(bytes),
-        blobToDataUrl(file, 'AUDIO_READ_FAILED'),
+        // Use the sniffed MIME rather than `file.type`: a file with no type
+        // (or a generic one) would otherwise produce a data URL the <audio>
+        // element cannot decode metadata from.
+        blobToDataUrl(new Blob([bytes], { type: sniffed }), 'AUDIO_READ_FAILED'),
       ]);
       // Display metadata only — a failed probe yields 0 and is not an error.
       const duration = await readAudioDuration(dataUrl);
