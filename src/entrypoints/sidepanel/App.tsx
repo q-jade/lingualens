@@ -9,7 +9,7 @@ import { shortcutLabel } from '../../shared/shortcut';
 import { startImageStreamTranslate, startStreamTranslate } from '../../shared/stream-translate';
 import { startTranscribe } from '../../shared/transcribe';
 import { blobToDataUrl, downscaleImageBlob, fetchImageAsDataUrl, MAX_IMAGE_BYTES } from '../../shared/image-data';
-import { AUDIO_FILE_EXTENSION, formatDuration, MAX_AUDIO_BYTES, readAudioDuration, sha256Hex, sniffAudioMimeFromBytes } from '../../shared/audio-data';
+import { AUDIO_FILE_EXTENSION, fetchAudioAsDataUrl, formatDuration, MAX_AUDIO_BYTES, readAudioDuration, sha256Hex, sniffAudioMimeFromBytes } from '../../shared/audio-data';
 import { NO_TEXT_IN_IMAGE, visibleImageStreamText } from '../../shared/image-translation';
 
 interface HistoryEntry {
@@ -438,6 +438,30 @@ export function App() {
     }
   };
 
+  /** Load audio by URL (dragged from a web page, which yields no file). */
+  const loadAudioUrl = async (url: string) => {
+    setSourceError(null);
+    setLoadingAudio(true);
+    try {
+      const { dataUrl, mimeType, sha256 } = await fetchAudioAsDataUrl(url);
+      const duration = await readAudioDuration(dataUrl);
+      switchInputMode('audio');
+      resetResult();
+      setAudio({ dataUrl, name: imageNameFromUrl(url), mimeType, sha256, duration });
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      setSourceError(
+        code === 'NOT_AN_AUDIO'
+          ? t('sidepanel.notAnAudio')
+          : code === 'AUDIO_TOO_LARGE'
+            ? t('sidepanel.audioTooLarge')
+            : t('sidepanel.audioFetchFailed'),
+      );
+    } finally {
+      setLoadingAudio(false);
+    }
+  };
+
   const loadTextFile = async (file: File) => {
     setSourceError(null);
     if (file.size > MAX_TEXT_BYTES) {
@@ -493,7 +517,12 @@ export function App() {
   });
   dropActionsRef.current = {
     file: handleFile,
-    url: (url: string) => void loadImageUrl(url),
+    // A dragged web resource yields a URL, not a file: route by extension so
+    // an audio link opens in audio mode and anything else stays an image.
+    url: (url: string) =>
+      void (AUDIO_FILE_EXTENSION.test(url.split('?')[0].split('#')[0])
+        ? loadAudioUrl(url)
+        : loadImageUrl(url)),
     failure: t('sidepanel.imageFetchFailed'),
   };
 

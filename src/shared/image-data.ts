@@ -164,7 +164,7 @@ export async function downscaleImageBlob(blob: Blob): Promise<Blob> {
  */
 export async function fetchImageAsDataUrl(url: string): Promise<string> {
   if (url.startsWith('data:')) return url;
-  if (url.startsWith('blob:')) throw new Error('BLOB_IMAGE');
+  if (url.startsWith('blob:')) throw new Error('IMAGE_FETCH_FAILED');
   const res = await fetch(url);
   if (!res.ok) {
     console.warn(`[LinguaLens] Image fetch failed: ${res.status} ${url}`);

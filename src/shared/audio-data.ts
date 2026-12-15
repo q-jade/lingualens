@@ -4,6 +4,7 @@
  * entry point maps codes to i18n keys. Runs in extension pages (side panel);
  * `dataUrlToBlob` also runs in the background service worker.
  */
+import { blobToDataUrl } from './image-data';
 
 /**
  * Maximum accepted source audio size, in bytes. This is a CLIENT-SIDE guard,
@@ -55,6 +56,51 @@ export function sniffAudioMimeFromBytes(bytes: Uint8Array): string | null {
     return 'audio/mp4';
   }
   return null;
+}
+
+/**
+ * Download an audio file and return everything the audio mode needs: the
+ * data URL (provider payload), the sniffed MIME type, and the SHA-256 cache
+ * identity. Mirrors `fetchImageAsDataUrl`; `blob:` URLs are rejected because
+ * they are page-scoped and unreachable from the side panel.
+ *
+ * The container is identified from the magic bytes, NOT `blob.type` — servers
+ * routinely serve audio as `application/octet-stream` (same rule as the file
+ * path). Throws bare codes: `NOT_AN_AUDIO`, `AUDIO_TOO_LARGE`,
+ * `AUDIO_FETCH_FAILED`.
+ */
+export async function fetchAudioAsDataUrl(
+  url: string,
+): Promise<{ dataUrl: string; mimeType: string; sha256: string }> {
+  if (url.startsWith('data:')) {
+    // Already local: sniff and hash the embedded bytes.
+    const blob = await dataUrlToBlob(url);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const mimeType = sniffAudioMimeFromBytes(bytes);
+    if (!mimeType) throw new Error('NOT_AN_AUDIO');
+    return { dataUrl: url, mimeType, sha256: await sha256Hex(bytes) };
+  }
+  if (url.startsWith('blob:')) throw new Error('AUDIO_FETCH_FAILED');
+
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch {
+    throw new Error('AUDIO_FETCH_FAILED');
+  }
+  if (!res.ok) throw new Error('AUDIO_FETCH_FAILED');
+
+  const blob = await res.blob();
+  if (blob.size > MAX_AUDIO_BYTES) throw new Error('AUDIO_TOO_LARGE');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const mimeType = sniffAudioMimeFromBytes(bytes);
+  if (!mimeType) throw new Error('NOT_AN_AUDIO');
+
+  const [dataUrl, sha256] = await Promise.all([
+    blobToDataUrl(blob, 'AUDIO_READ_FAILED'),
+    sha256Hex(bytes),
+  ]);
+  return { dataUrl, mimeType, sha256 };
 }
 
 /**

@@ -103,7 +103,7 @@ The side panel accepts images directly too: paste one, drag one in from a web pa
 ### Audio translation
 
 1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, BigModel/Z.ai's `glm-asr-2512`, MiniMax's `asr-1.0`, a local [speaches](https://github.com/speaches-ai/speaches) server, or any endpoint serving OpenAI's `/audio/transcriptions` API).
-2. In the side panel, switch to **Audio** and open or drop an audio file (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
+2. In the side panel, switch to **Audio** and open or paste an audio file, or drop in a file or an audio link (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
 3. Click **Translate**: the file is transcribed first, then the transcript is translated like any other text — both are shown, with timestamps when the transcription service provides them.
 
 Transcription and translation are independent: any speech-to-text endpoint can be combined with any translation provider. Transcripts are cached like translations, keyed by the file content.
