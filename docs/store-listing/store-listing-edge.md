@@ -19,7 +19,7 @@ Local
 • LM Studio — Uses LM Studio's native local API
 
 Cloud Presets
-• OpenAI, DeepSeek, DeepL (Free & Pro), Google Cloud Translation, BigModel (Zhipu), Z.ai (Zhipu), OpenRouter, Google Gemini, Qwen, MiniMax, MiniMax Global, NVIDIA
+• OpenAI, DeepSeek, DeepL (Free & Pro), Google Cloud Translation, BigModel (Zhipu), Z.ai (Zhipu), OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, MiniMax Global, NVIDIA
 • OpenAI Compatible — Any user-supplied base URL exposing /v1/chat/completions
 
 Verify each provider's connectivity from Settings before saving. API keys (when required) are stored locally in your browser storage.
@@ -32,6 +32,9 @@ Select text on any web page — including PDF documents open in the browser. Cho
 Image Translation
 Select an image on the page (or right-click it) and the panel shows the image with the text inside it translated. Mixed selections prefer the image. Requires an LLM provider with a vision-capable model — toggle "Image support" per provider in Settings (on by default). The image prompt is built-in and not user-editable. The side panel's image mode also translates a pasted, dragged, or opened image.
 
+Audio Translation
+Switch the side panel to Audio and open, paste, or drop an audio file or link. A speech-to-text provider configured in Settings transcribes it first, then your regular translation providers translate the transcript.
+
 Full-Page Bilingual Translation
 Convert articles, docs, and long pages into inline bilingual or replacement reading without leaving the site. Toggle between modes anytime from the status bar. Start from the popup ("Translate This Page"), the page context menu, or Alt+Shift+T. A status bar shows progress and lets you stop translation, restore the original text, or switch display mode.
 
@@ -43,7 +46,7 @@ Popup Translator
 Click the toolbar icon to paste or type text, pick a target language, and translate instantly. Jump to Settings or start full-page translation on the active tab.
 
 Side Panel
-Open a dedicated translation workspace from the popup. Set source and target languages, swap them, view results, and browse recent translations stored locally on your device. Switch between text and image input — paste or drag in content, or open a file from disk. Requires Chromium 114 or later.
+Open a dedicated translation workspace from the popup. Set source and target languages, swap them, view results, and browse recent translations stored locally on your device. Switch between text, image, and audio input — paste or drag in content, open a file, or load a link. Requires Chromium 114 or later.
 
 Settings & Onboarding
 On first install, Settings opens automatically with a short setup guide. Configure languages, default provider, fallback order, LLM prompt templates (base and additional), and per-provider options such as disabling "thinking" output on supported models for faster, cleaner translations.

@@ -35,6 +35,9 @@ Sélectionnez du texte sur n'importe quelle page web — y compris les documents
 Traduction d'images
 Sélectionnez une image sur la page (ou faites un clic droit dessus) et le panneau affiche l'image avec le texte qu'elle contient, traduit. Les sélections mixtes privilégient l'image. Nécessite un fournisseur LLM avec un modèle de vision : activez « Prise en charge des images » par fournisseur dans les paramètres (activé par défaut). Le prompt d'image est intégré et non modifiable. Le mode image du panneau latéral traduit aussi une image collée, glissée ou ouverte.
 
+Traduction audio
+Basculez le panneau latéral sur le mode audio et ouvrez, collez ou glissez un fichier ou un lien audio. Un fournisseur de transcription configuré dans les paramètres le transcrit d'abord, puis vos fournisseurs de traduction habituels traduisent la transcription.
+
 Traduction bilingue de page entière
 Convertissez des articles, documents et longues pages en lecture bilingue ou en remplacement intégré sans quitter le site. Basculez entre les modes à tout moment depuis la barre d'état. Lancez depuis la popup (« Traduire cette page »), le menu contextuel de la page, ou Alt+Shift+T. Une barre d'état affiche la progression et permet d'arrêter la traduction, de restaurer le texte original ou de changer le mode d'affichage.
 
@@ -46,7 +49,7 @@ Traducteur popup
 Cliquez sur l'icône de la barre d'outils pour coller ou taper du texte, choisir une langue cible et traduire instantanément. Accédez aux Paramètres ou lancez la traduction complète de la page sur l'onglet actif.
 
 Panneau latéral (Chrome 114+)
-Ouvrez un espace de travail de traduction dédié depuis la popup. Définissez les langues source et cible, échangez-les, consultez les résultats et parcourez l'historique des traductions récentes stocké localement sur votre appareil. Basculez entre la saisie de texte et d'image : collez ou glissez du contenu, ou ouvrez un fichier depuis le disque.
+Ouvrez un espace de travail de traduction dédié depuis la popup. Définissez les langues source et cible, échangez-les, consultez les résultats et parcourez l'historique des traductions récentes stocké localement sur votre appareil. Basculez entre la saisie de texte, d'image et d'audio : collez ou glissez du contenu, ouvrez un fichier ou chargez un lien.
 
 Paramètres et intégration
 Lors de la première installation, les Paramètres s'ouvrent automatiquement avec un court guide de configuration. Configurez les langues, le fournisseur par défaut, l'ordre de secours, les modèles de prompt LLM (de base et supplémentaire) et les options par fournisseur telles que la désactivation de la sortie « thinking » sur les modèles compatibles pour des traductions plus rapides et plus propres.

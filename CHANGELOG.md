@@ -2,12 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [0.15.0] - 2026-12-16
 
 ### Added
 
-- Audio translation in the side panel: open or drop an audio file, transcribe it with a speech-to-text provider (OpenAI, BigModel/Z.ai, MiniMax, a local speaches server, or any endpoint serving OpenAI's audio transcription API), then translate the transcript with your regular providers. Speech-to-text providers are configured separately under Settings → Speech-to-Text Providers.
+- Audio translation in the side panel: open, paste, or drop an audio file or link, transcribe it with a speech-to-text provider (OpenAI, BigModel/Z.ai, MiniMax, a local speaches server, or any endpoint serving OpenAI's audio transcription API), then translate the transcript with your regular providers. Speech-to-text providers are configured separately under Settings → Speech-to-Text Providers.
+- Image and audio links in the side panel: paste or drop a link, or click **Load link** for a URL in the text box.
 - A Qwen AI preset for the Qwen AI platform, separate from the existing Alibaba Cloud Bailian preset (formerly labeled Qwen).
+
+### Fixed
+
+- Pasting text into the side panel now works when the text box is not focused.
+- BigModel now shows its own brand icon instead of sharing Z.ai's.
+- Ollama's base URL field is now labeled Server URL.
 
 ## [0.14.0] - 2026-11-30
 
@@ -270,6 +277,7 @@ All notable changes to this project are documented in this file.
 - Providers: Ollama, LM Studio, OpenAI-compatible, OpenAI, DeepSeek, DeepL, Google Translate, custom HTTP API.
 - Provider fallback chain, translation cache, LLM prompt template, and disable-thinking option for LLM backends.
 
+[0.15.0]: https://github.com/q-jade/lingualens/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/q-jade/lingualens/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/q-jade/lingualens/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/q-jade/lingualens/compare/v0.11.0...v0.12.0

@@ -35,6 +35,9 @@ Wählen Sie Text auf einer beliebigen Webseite aus — einschließlich im Browse
 Bildübersetzung
 Wählen Sie ein Bild auf der Seite aus (oder klicken Sie mit der rechten Maustaste darauf) — das Panel zeigt das Bild mit dem übersetzten Text darin. Gemischte Auswahlen bevorzugen das Bild. Erfordert einen LLM-Provider mit vision-fähigem Modell — aktivieren Sie „Bildunterstützung" pro Provider in den Einstellungen (standardmäßig aktiviert). Der Bild-Prompt ist integriert und nicht bearbeitbar. Der Bildmodus der Seitenleiste übersetzt auch ein eingefügtes, abgelegtes oder geöffnetes Bild.
 
+Audioübersetzung
+Wechseln Sie in der Seitenleiste in den Audiomodus und öffnen Sie eine Audiodatei oder einen Link, fügen Sie sie ein oder ziehen Sie sie hinein. Ein in den Einstellungen konfigurierter Anbieter für Spracherkennung transkribiert die Audiodatei; anschließend übersetzen Ihre regulären Übersetzungsanbieter das Transkript.
+
 Zweisprachige Ganzseitenübersetzung
 Verwandeln Sie Artikel, Dokumente und lange Seiten in zweisprachige oder ersetzende Leseansicht, ohne die Seite zu verlassen. Wechseln Sie jederzeit über die Statusleiste zwischen den Modi. Starten Sie über das Popup („Diese Seite übersetzen"), das Seiten-Kontextmenü oder Alt+Shift+T. Eine Statusleiste zeigt den Fortschritt und ermöglicht das Anhalten der Übersetzung, das Wiederherstellen des Originaltexts oder das Wechseln des Anzeigemodus.
 
@@ -46,7 +49,7 @@ Popup-Übersetzer
 Klicken Sie auf das Symbol in der Symbolleiste, um Text einzufügen oder einzugeben, eine Zielsprache auszuwählen und sofort zu übersetzen. Springen Sie zu den Einstellungen oder starten Sie die Ganzseitenübersetzung im aktiven Tab.
 
 Seitenleiste (Chrome 114+)
-Öffnen Sie einen eigenen Übersetzungsarbeitsbereich aus dem Popup. Legen Sie Quell- und Zielsprache fest, tauschen Sie Sprachen, zeigen Sie Ergebnisse an und durchsuchen Sie den lokal auf Ihrem Gerät gespeicherten Übersetzungsverlauf. Wechseln Sie zwischen Text- und Bildeingabe — fügen Sie Inhalte ein oder ziehen Sie sie hinein, oder öffnen Sie eine Datei von der Festplatte.
+Öffnen Sie einen eigenen Übersetzungsarbeitsbereich aus dem Popup. Legen Sie Quell- und Zielsprache fest, tauschen Sie Sprachen, zeigen Sie Ergebnisse an und durchsuchen Sie den lokal auf Ihrem Gerät gespeicherten Übersetzungsverlauf. Wechseln Sie zwischen Text-, Bild- und Audioeingabe — fügen Sie Inhalte ein oder ziehen Sie sie hinein, öffnen Sie eine Datei oder laden Sie einen Link.
 
 Einstellungen & Einführung
 Bei der ersten Installation öffnen sich die Einstellungen automatisch mit einer kurzen Einrichtungsanleitung. Konfigurieren Sie Sprachen, Standardanbieter, Fallback-Reihenfolge, LLM-Prompt-Vorlagen (Basis und zusätzlich) und anbieterspezifische Optionen wie das Deaktivieren der „Thinking"-Ausgabe bei unterstützten Modellen für schnellere, sauberere Übersetzungen.

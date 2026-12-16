@@ -12,7 +12,7 @@ LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. 
 
 - **Selection translation** — Select text on any page; a floating trigger appears. Choose from four trigger modes: icon, instant, modifier key, or off. Right-click **Translate** or use the keyboard shortcut for one-step translation. Pin the panel to translate multiple selections without reopening. Switch providers or the target language — with instant re-translation — directly from the panel.
 - **Image translation** — Select an image or right-click it to translate its text with a vision-capable LLM. The side panel also takes a pasted, dragged, or opened image. See [Image translation](#image-translation) for setup and usage.
-- **Audio translation** — Open or drop an audio file in the side panel: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
+- **Audio translation** — Open, paste, or drop an audio file or link in the side panel: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
 - **Full-page translation** — Inject bilingual translations inline while preserving layout. Choose **Quality** (larger chunks, better context) or **Speed** (smaller chunks, faster updates) in settings.
 - **Multiple providers** — Ollama, LM Studio, OpenAI-compatible APIs, OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA. Switch provider from any UI surface — popup, side panel, or the translation panel itself.
 - **Provider fallback** — If the default provider fails, try the next configured provider in order.
@@ -98,12 +98,12 @@ On pages where content scripts cannot run (`chrome://`, `edge://`, etc.), right-
 
 Mixed selections (text + image) prefer the image. Image translation follows the selection trigger modes like text; it requires an LLM provider with a vision-capable model (toggle **Image support** per provider in Settings, on by default). The image prompt is built-in and not user-editable.
 
-The side panel accepts images directly too: paste one, drag one in from a web page, or open a local file. Text works the same way — paste or drag it into the text box, or open a text file from disk. See [Popup & side panel](#popup--side-panel).
+The side panel accepts images directly too: paste or drag in an image or image link, open a local file, or paste a link into the text box and click **Load link**. Text works the same way — paste or drag it into the text box, or open a text file from disk. See [Popup & side panel](#popup--side-panel).
 
 ### Audio translation
 
 1. Add a speech-to-text provider in Settings → **Speech-to-Text Providers** (OpenAI's `whisper-1`, BigModel/Z.ai's `glm-asr-2512`, MiniMax's `asr-1.0`, a local [speaches](https://github.com/speaches-ai/speaches) server, or any endpoint serving OpenAI's `/audio/transcriptions` API).
-2. In the side panel, switch to **Audio** and open or paste an audio file, or drop in a file or an audio link (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
+2. In the side panel, switch to **Audio** and open or paste an audio file, drop in a file or link, or paste a link into the text box and click **Load link** (MP3, WAV, M4A, OGG, FLAC; up to 25 MB).
 3. Click **Translate**: the file is transcribed first, then the transcript is translated like any other text — both are shown, with timestamps when the transcription service provides them.
 
 Transcription and translation are independent: any speech-to-text endpoint can be combined with any translation provider. Transcripts are cached like translations, keyed by the file content.
@@ -118,8 +118,8 @@ Use the on-page status bar to stop or restore the original text.
 
 ### Popup & side panel
 
-- **Popup** — Enter text, pick target language, translate. Link to **Settings** and **Translate This Page**. Text only; image translation lives in the side panel.
-- **Side panel** — Click **Side panel** in the popup (Chrome 114+). Switch the source between **Text**, **Image**, and **Audio**; each mode keeps its own input. All accept a paste, a drag, or a file: images load as an image, audio files as audio, text and text files fill the text box. Recent text translations are stored locally as history; images and audio are not.
+- **Popup** — Enter text, pick target language, translate. Link to **Settings** and **Translate This Page**. Text only; image and audio translation live in the side panel.
+- **Side panel** — Click **Side panel** in the popup (Chrome 114+). Switch the source between **Text**, **Image**, and **Audio**; each mode keeps its own input. All accept a paste, a drag, a file, or a link: images and audio load in their own modes, text and text files fill the text box. Recent text translations are stored locally as history; images and audio are not.
 
 ### Selection trigger modes
 
