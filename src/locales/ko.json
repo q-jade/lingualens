@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "페이지 번역이 이미 진행 중입니다. 완료될 때까지 기다리거나 페이지에서 중지하세요.",
     "noProvider": "활성화된 공급자가 없습니다. 설정을 열어 추가하세요.",
     "translationFailed": "번역 실패",
+    "translationTimeout": "번역 시간이 초과되었습니다. 제공자 연결을 확인하고 다시 시도하세요.",
     "sidePanelNotAvailable": "이 브라우저에서는 사이드 패널을 사용할 수 없습니다. 최신 Chrome 또는 Edge(Chromium)를 사용해 보세요.",
     "cannotDetectWindow": "브라우저 창을 감지할 수 없습니다.",
     "cannotOpenSidePanel": "사이드 패널을 열 수 없습니다."
@@ -37,6 +38,7 @@
     "swapLanguages": "언어 교환",
     "noProvider": "활성화된 공급자가 없습니다. 설정을 열어 추가하세요.",
     "translationFailed": "번역 실패",
+    "translationTimeout": "번역 시간이 초과되었습니다. 제공자 연결을 확인하고 다시 시도하세요.",
     "inputMode": "입력 방식",
     "modeText": "텍스트",
     "modeImage": "이미지",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "번역 중…",
     "translationFailed": "번역 실패",
+    "translationTimeout": "번역 시간이 초과되었습니다. 제공자 연결을 확인하고 다시 시도하세요.",
     "noProvider": "활성화된 공급자가 없습니다. 설정을 열어 추가하세요.",
     "copy": "번역 복사",
     "pageTranslated": "페이지 번역 완료",

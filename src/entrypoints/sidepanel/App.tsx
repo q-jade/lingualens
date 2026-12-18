@@ -51,6 +51,7 @@ interface LoadedAudio {
 const ERROR_KEYS: Record<string, string> = {
   NO_PROVIDER: 'sidepanel.noProvider',
   TRANSLATION_FAILED: 'sidepanel.translationFailed',
+  TRANSLATION_TIMEOUT: 'sidepanel.translationTimeout',
   NO_IMAGE_PROVIDER: 'sidepanel.noImageProvider',
   IMAGE_FETCH_FAILED: 'sidepanel.imageFetchFailed',
   NOT_AN_IMAGE: 'sidepanel.notAnImage',

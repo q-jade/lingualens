@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "La traduction de page est déjà en cours. Attendez qu'elle se termine ou arrêtez-la depuis la page.",
     "noProvider": "Aucun fournisseur actif configuré. Ouvrez les paramètres pour en ajouter un.",
     "translationFailed": "Échec de la traduction",
+    "translationTimeout": "Délai de traduction dépassé. Vérifiez la connexion du fournisseur et réessayez.",
     "sidePanelNotAvailable": "Le panneau latéral n'est pas disponible dans ce navigateur. Essayez Chrome ou Edge récent (Chromium).",
     "cannotDetectWindow": "Impossible de détecter la fenêtre du navigateur.",
     "cannotOpenSidePanel": "Impossible d'ouvrir le panneau latéral."
@@ -37,6 +38,7 @@
     "swapLanguages": "Inverser les langues",
     "noProvider": "Aucun fournisseur actif configuré. Ouvrez les paramètres pour en ajouter un.",
     "translationFailed": "Échec de la traduction",
+    "translationTimeout": "Délai de traduction dépassé. Vérifiez la connexion du fournisseur et réessayez.",
     "inputMode": "Mode de saisie",
     "modeText": "Texte",
     "modeImage": "Image",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "Traduction en cours…",
     "translationFailed": "Échec de la traduction",
+    "translationTimeout": "Délai de traduction dépassé. Vérifiez la connexion du fournisseur et réessayez.",
     "noProvider": "Aucun fournisseur actif configuré. Ouvrez les paramètres pour en ajouter un.",
     "copy": "Copier la traduction",
     "pageTranslated": "Traduction de la page terminée",

@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "Page translation is already running. Wait for it to finish, or stop it from the page.",
     "noProvider": "No active provider configured. Open Settings to add one.",
     "translationFailed": "Translation failed",
+    "translationTimeout": "Translation timed out. Check the provider connection and try again.",
     "sidePanelNotAvailable": "Side panel is not available in this browser. Try recent Chrome or Edge (Chromium).",
     "cannotDetectWindow": "Could not detect the browser window.",
     "cannotOpenSidePanel": "Could not open side panel."
@@ -37,6 +38,7 @@
     "swapLanguages": "Swap languages",
     "noProvider": "No active provider configured. Open Settings to add one.",
     "translationFailed": "Translation failed",
+    "translationTimeout": "Translation timed out. Check the provider connection and try again.",
     "inputMode": "Input mode",
     "modeText": "Text",
     "modeImage": "Image",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "Translating…",
     "translationFailed": "Translation failed",
+    "translationTimeout": "Translation timed out. Check the provider connection and try again.",
     "noProvider": "No active provider configured. Open Settings to add one.",
     "copy": "Copy translation",
     "pageTranslated": "Page translation finished",

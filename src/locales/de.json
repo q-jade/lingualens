@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "Die Seitenübersetzung läuft bereits. Warten Sie, bis sie abgeschlossen ist, oder stoppen Sie sie auf der Seite.",
     "noProvider": "Kein aktiver Anbieter konfiguriert. Öffnen Sie die Einstellungen, um einen hinzuzufügen.",
     "translationFailed": "Übersetzung fehlgeschlagen",
+    "translationTimeout": "Zeitüberschreitung bei der Übersetzung. Prüfen Sie die Anbieterverbindung und versuchen Sie es erneut.",
     "sidePanelNotAvailable": "Seitenleiste ist in diesem Browser nicht verfügbar. Versuchen Sie aktuelles Chrome oder Edge (Chromium).",
     "cannotDetectWindow": "Browserfenster konnte nicht erkannt werden.",
     "cannotOpenSidePanel": "Seitenleiste konnte nicht geöffnet werden."
@@ -37,6 +38,7 @@
     "swapLanguages": "Sprachen tauschen",
     "noProvider": "Kein aktiver Anbieter konfiguriert. Öffnen Sie die Einstellungen, um einen hinzuzufügen.",
     "translationFailed": "Übersetzung fehlgeschlagen",
+    "translationTimeout": "Zeitüberschreitung bei der Übersetzung. Prüfen Sie die Anbieterverbindung und versuchen Sie es erneut.",
     "inputMode": "Eingabemodus",
     "modeText": "Text",
     "modeImage": "Bild",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "Übersetze…",
     "translationFailed": "Übersetzung fehlgeschlagen",
+    "translationTimeout": "Zeitüberschreitung bei der Übersetzung. Prüfen Sie die Anbieterverbindung und versuchen Sie es erneut.",
     "noProvider": "Kein aktiver Anbieter konfiguriert. Öffnen Sie die Einstellungen, um einen hinzuzufügen.",
     "copy": "Übersetzung kopieren",
     "pageTranslated": "Seitenübersetzung abgeschlossen",

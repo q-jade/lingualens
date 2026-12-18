@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "整頁翻譯已在進行中。請等待完成，或在頁面上停止。",
     "noProvider": "未設定可用的翻譯提供者。請開啟設定新增一個。",
     "translationFailed": "翻譯失敗",
+    "translationTimeout": "翻譯逾時。請檢查提供者連線後重試。",
     "sidePanelNotAvailable": "此瀏覽器不支援側邊欄。請使用較新版本的 Chrome 或 Edge（Chromium）。",
     "cannotDetectWindow": "無法偵測瀏覽器視窗。",
     "cannotOpenSidePanel": "無法開啟側邊欄。"
@@ -37,6 +38,7 @@
     "swapLanguages": "交換語言",
     "noProvider": "未設定可用的翻譯提供者。請開啟設定新增一個。",
     "translationFailed": "翻譯失敗",
+    "translationTimeout": "翻譯逾時。請檢查提供者連線後重試。",
     "inputMode": "輸入方式",
     "modeText": "文字",
     "modeImage": "圖片",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "翻譯中…",
     "translationFailed": "翻譯失敗",
+    "translationTimeout": "翻譯逾時。請檢查提供者連線後重試。",
     "noProvider": "未設定可用的翻譯提供者。請開啟設定新增一個。",
     "copy": "複製翻譯",
     "pageTranslated": "頁面翻譯完成",

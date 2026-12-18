@@ -22,6 +22,7 @@ import { startImageStreamTranslate, startStreamTranslate } from '../../shared/st
 const ERROR_KEYS: Record<string, string> = {
   NO_PROVIDER: 'content.noProvider',
   TRANSLATION_FAILED: 'content.translationFailed',
+  TRANSLATION_TIMEOUT: 'content.translationTimeout',
   NO_IMAGE_PROVIDER: 'content.noImageProvider',
   IMAGE_FETCH_FAILED: 'content.imageFetchFailed',
   NOT_AN_IMAGE: 'content.notAnImage',

@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "ページ翻訳はすでに実行中です。完了を待つか、ページ上で停止してください。",
     "noProvider": "有効なプロバイダーが設定されていません。設定を開いて追加してください。",
     "translationFailed": "翻訳に失敗しました",
+    "translationTimeout": "翻訳がタイムアウトしました。プロバイダーの接続を確認して再試行してください。",
     "sidePanelNotAvailable": "このブラウザではサイドパネルを利用できません。最新の Chrome または Edge（Chromium）をお試しください。",
     "cannotDetectWindow": "ブラウザウィンドウを検出できませんでした。",
     "cannotOpenSidePanel": "サイドパネルを開けませんでした。"
@@ -37,6 +38,7 @@
     "swapLanguages": "言語を入れ替え",
     "noProvider": "有効なプロバイダーが設定されていません。設定を開いて追加してください。",
     "translationFailed": "翻訳に失敗しました",
+    "translationTimeout": "翻訳がタイムアウトしました。プロバイダーの接続を確認して再試行してください。",
     "inputMode": "入力方法",
     "modeText": "テキスト",
     "modeImage": "画像",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "翻訳中…",
     "translationFailed": "翻訳に失敗しました",
+    "translationTimeout": "翻訳がタイムアウトしました。プロバイダーの接続を確認して再試行してください。",
     "noProvider": "有効なプロバイダーが設定されていません。設定を開いて追加してください。",
     "copy": "翻訳をコピー",
     "pageTranslated": "ページ翻訳が完了しました",

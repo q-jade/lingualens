@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "整页翻译已在进行中。请等待完成，或在页面上停止。",
     "noProvider": "未配置可用的翻译提供者。请打开设置添加一个。",
     "translationFailed": "翻译失败",
+    "translationTimeout": "翻译超时。请检查提供者连接后重试。",
     "sidePanelNotAvailable": "此浏览器不支持侧边栏。请使用较新版本的 Chrome 或 Edge（Chromium）。",
     "cannotDetectWindow": "无法检测浏览器窗口。",
     "cannotOpenSidePanel": "无法打开侧边栏。"
@@ -37,6 +38,7 @@
     "swapLanguages": "交换语言",
     "noProvider": "未配置可用的翻译提供者。请打开设置添加一个。",
     "translationFailed": "翻译失败",
+    "translationTimeout": "翻译超时。请检查提供者连接后重试。",
     "inputMode": "输入方式",
     "modeText": "文本",
     "modeImage": "图片",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "翻译中…",
     "translationFailed": "翻译失败",
+    "translationTimeout": "翻译超时。请检查提供者连接后重试。",
     "noProvider": "未配置可用的翻译提供者。请打开设置添加一个。",
     "copy": "复制翻译",
     "pageTranslated": "页面翻译完成",

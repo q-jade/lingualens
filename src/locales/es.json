@@ -16,6 +16,7 @@
     "pageTranslateAlreadyActive": "La traducción de página ya está en curso. Espere a que termine o deténgala desde la página.",
     "noProvider": "No hay proveedor activo configurado. Abra Configuración para agregar uno.",
     "translationFailed": "Error en la traducción",
+    "translationTimeout": "Se agotó el tiempo de traducción. Comprueba la conexión del proveedor e inténtalo de nuevo.",
     "sidePanelNotAvailable": "El panel lateral no está disponible en este navegador. Pruebe Chrome o Edge (Chromium) reciente.",
     "cannotDetectWindow": "No se pudo detectar la ventana del navegador.",
     "cannotOpenSidePanel": "No se pudo abrir el panel lateral."
@@ -37,6 +38,7 @@
     "swapLanguages": "Intercambiar idiomas",
     "noProvider": "No hay proveedor activo configurado. Abra Configuración para agregar uno.",
     "translationFailed": "Error en la traducción",
+    "translationTimeout": "Se agotó el tiempo de traducción. Comprueba la conexión del proveedor e inténtalo de nuevo.",
     "inputMode": "Modo de entrada",
     "modeText": "Texto",
     "modeImage": "Imagen",
@@ -197,6 +199,7 @@
   "content": {
     "translating": "Traduciendo…",
     "translationFailed": "Error en la traducción",
+    "translationTimeout": "Se agotó el tiempo de traducción. Comprueba la conexión del proveedor e inténtalo de nuevo.",
     "noProvider": "No hay proveedor activo configurado. Abra Configuración para agregar uno.",
     "copy": "Copiar traducción",
     "pageTranslated": "Traducción de la página completada",

@@ -8,6 +8,16 @@ import {
   type TranslateRequest,
 } from './types';
 
+/**
+ * Maximum silence between two protocol messages. This is an IDLE timeout, not
+ * a total-duration budget: a model that keeps streaming chunks may legitimately
+ * run for minutes, while a connection that never answers (or the background's
+ * transparent non-stream fallback, which sends nothing while waiting) would
+ * otherwise leave the UI spinning forever. Must exceed the slowest legitimate
+ * single response, including a degraded non-stream fallback.
+ */
+const STREAM_IDLE_TIMEOUT_MS = 120_000;
+
 export interface StreamTranslateHandlers {
   /** Raw delta — the UI appends it to its accumulated text. */
   onChunk: (delta: string) => void;
@@ -32,6 +42,10 @@ export interface StreamTranslateHandlers {
  * turns into an AbortController abort) and makes subsequent protocol
  * messages no-ops. Safe to call multiple times. Calling it does NOT fire
  * onError/onDone — the caller owns the UI state after cancelling.
+ *
+ * A request that sends nothing for STREAM_IDLE_TIMEOUT_MS is disconnected and
+ * reported as TRANSLATION_TIMEOUT. The background's port handler already
+ * aborts the fetch on disconnect, so the timeout reuses the cancellation path.
  */
 function startStreamOverPort<P extends TranslateRequest | TranslateImageRequest>(
   portName: string,
@@ -54,7 +68,15 @@ function startStreamOverPort<P extends TranslateRequest | TranslateImageRequest>
   }
 
   let closed = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
   const finish = () => {
+    clearIdleTimer();
     if (closed) return;
     closed = true;
     try {
@@ -64,29 +86,33 @@ function startStreamOverPort<P extends TranslateRequest | TranslateImageRequest>
     }
   };
 
+  const armIdleTimer = () => {
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      // Disconnect first: the background turns this into an AbortController
+      // abort of the in-flight fetch, and `closed` suppresses the generic
+      // onDisconnect error so the timeout is reported exactly once.
+      finish();
+      handlers.onError('TRANSLATION_TIMEOUT');
+    }, STREAM_IDLE_TIMEOUT_MS);
+  };
+
   port.onMessage.addListener((raw: unknown) => {
     if (closed) return;
     const msg = raw as StreamPortMessage | ImageStreamPortMessage;
     switch (msg?.type) {
       case 'chunk':
+        // Any chunk proves the background/provider is still alive (even a
+        // whitespace-only delta), so the idle window restarts here.
+        armIdleTimer();
         if (msg.delta) handlers.onChunk(msg.delta);
         break;
       case 'done':
-        closed = true; // handlers must not run after the terminal message
-        try {
-          port.disconnect();
-        } catch {
-          /* already disconnected */
-        }
+        finish();
         handlers.onDone(msg.result);
         break;
       case 'error':
-        closed = true;
-        try {
-          port.disconnect();
-        } catch {
-          /* already disconnected */
-        }
+        finish();
         handlers.onError(msg.error);
         break;
     }
@@ -94,12 +120,15 @@ function startStreamOverPort<P extends TranslateRequest | TranslateImageRequest>
 
   // A disconnect without a terminal message means the background died (SW
   // recycle, crash): surface it as an error so the UI never hangs on loading.
+  // The port is already gone, so only the timer and the latch need clearing.
   port.onDisconnect.addListener(() => {
     if (closed) return;
+    clearIdleTimer();
     closed = true;
     handlers.onError('TRANSLATION_FAILED');
   });
 
+  armIdleTimer();
   port.postMessage({ type: 'start', payload } satisfies StreamPortMessages<P>);
 
   return finish;

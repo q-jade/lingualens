@@ -34,6 +34,7 @@ async function openExtensionSidePanel(): Promise<string | null> {
 const ERROR_KEYS: Record<string, string> = {
   NO_PROVIDER: 'popup.noProvider',
   TRANSLATION_FAILED: 'popup.translationFailed',
+  TRANSLATION_TIMEOUT: 'popup.translationTimeout',
 };
 
 /** Complete mapping of the error codes PAGE_TRANSLATE_PAGE can return, so an
