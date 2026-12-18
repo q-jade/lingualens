@@ -164,6 +164,15 @@ export function buildProviderChain(settings: AppSettings): ProviderConfig[] {
   return chain;
 }
 
+/**
+ * Upper bound for ONE provider attempt on the one-shot text path (page
+ * translation). Per attempt, not per chain: a stalled provider must fail so
+ * the fallback chain can move on, and a page-translation task must not hold a
+ * semaphore slot forever. Segments are small (<= 4000 chars), so 60s leaves
+ * headroom for a slow local model without freezing the progress bar.
+ */
+const PROVIDER_TIMEOUT_MS = 60_000;
+
 async function translateWithProvider(
   request: TranslateRequest,
   providerConfig: ProviderConfig,
@@ -183,11 +192,25 @@ async function translateWithProvider(
   // Prompt inputs are explicit arguments (resolved per provider above),
   // NOT fields on the request or the config: provider instances are cached by
   // ID in ProviderManager, so either would leak across requests.
-  const result = await provider.translate(request, prompts);
-
-  await setCache(request.text, request.sourceLang, request.targetLang, providerConfig.id, result, promptTag);
-
-  return result;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, PROVIDER_TIMEOUT_MS);
+  try {
+    const result = await provider.translate(request, prompts, { signal: controller.signal });
+    await setCache(request.text, request.sourceLang, request.targetLang, providerConfig.id, result, promptTag);
+    return result;
+  } catch (err) {
+    // The abort surfaces as a provider-specific AbortError; report the
+    // timeout as a stable code so the caller can distinguish it from a
+    // provider failure and the chain can try the next provider.
+    if (timedOut) throw new Error('TRANSLATION_TIMEOUT');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function handleTranslate(
