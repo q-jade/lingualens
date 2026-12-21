@@ -1,4 +1,4 @@
-import { handleMessage, getSettings, saveSettings, handleTranslateStreamPort, handleTranslateImageStreamPort, handleTranscribePort, buildProviderChain } from '../background/message-router';
+import { handleMessage, getSettings, saveSettings, handleTranslateStreamPort, handleTranslateImageStreamPort, handleTranscribePort, handlePageTranslatePort, buildProviderChain } from '../background/message-router';
 import { fetchImageAsDataUrl } from '../shared/image-data';
 import { registerInstallOnboarding } from '../background/onboarding';
 import {
@@ -7,21 +7,22 @@ import {
 } from '../shared/page-translate-phase';
 import { isTranslatableTabUrl, isBrowserStoreUrl } from '../shared/translatable-tab';
 import { setTranslatorLanguages } from '../shared/translator-languages';
-import { IMAGE_STREAM_PORT_NAME, STREAM_PORT_NAME, TRANSCRIBE_PORT_NAME } from '../shared/types';
+import { IMAGE_STREAM_PORT_NAME, STREAM_PORT_NAME, TRANSCRIBE_PORT_NAME, PAGE_TRANSLATE_PORT_NAME } from '../shared/types';
 import type { SelectionTriggerMode, RoutedSidepanelSelection } from '../shared/types';
 
 export default defineBackground(() => {
   registerInstallOnboarding();
 
   // Long-lived request channels: streaming translation UIs receive deltas
-  // incrementally (sendMessage cannot carry a stream), while transcription is
-  // one-shot but uses a port anyway because it is the only cancellable channel
-  // (disconnect = abort the upload). See the port handlers for the protocols
-  // and fallback policies.
+  // incrementally (sendMessage cannot carry a stream), while transcription and
+  // page translation are request/response but use a port anyway because it is
+  // the only cancellable channel (disconnect = abort the in-flight fetch). See
+  // the port handlers for the protocols and fallback policies.
   browser.runtime.onConnect.addListener((port) => {
     if (port.name === STREAM_PORT_NAME) handleTranslateStreamPort(port);
     else if (port.name === IMAGE_STREAM_PORT_NAME) handleTranslateImageStreamPort(port);
     else if (port.name === TRANSCRIBE_PORT_NAME) handleTranscribePort(port);
+    else if (port.name === PAGE_TRANSLATE_PORT_NAME) handlePageTranslatePort(port);
   });
 
   const pageTranslatePhaseByTab = new Map<number, PageTranslatePhase>();

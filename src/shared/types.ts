@@ -170,6 +170,20 @@ export type TranscribePortMessage =
   | { type: 'done'; result: TranscribeResult }
   | { type: 'error'; error: string };
 
+/**
+ * Port name of the page-translation request channel. Page translation sends
+ * many independent segment requests and uses the port for the same reason as
+ * transcription: `runtime.sendMessage` has no cancellation channel, while a
+ * port disconnect aborts every in-flight fetch on the background side (Stop,
+ * restore, tab navigation).
+ */
+export const PAGE_TRANSLATE_PORT_NAME = 'page-translate';
+
+/** Request/response messages on the page-translation port, correlated by id. */
+export type PageTranslatePortMessage =
+  | { type: 'translate'; id: number; payload: TranslateRequest }
+  | { type: 'result'; id: number; response: MessageResponse<TranslateResult> };
+
 export interface ProviderConfig {
   id: string;
   /**

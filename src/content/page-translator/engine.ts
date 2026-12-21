@@ -1,5 +1,6 @@
 import { extractSegments, type TextSegment } from './dom-walker';
 import { Semaphore } from './semaphore';
+import { createPageTranslateChannel, type PageTranslateChannel } from './channel';
 import type { ChunkingMode } from '../../shared/types';
 
 export type DisplayMode = 'replace' | 'bilingual';
@@ -23,6 +24,11 @@ type ProgressCallback = (progress: TranslateProgress) => void;
 export class PageTranslateEngine {
   private segments: TextSegment[] = [];
   private abortController: AbortController | null = null;
+  /**
+   * Channel of the active run. Closing it disconnects the port, which makes the
+   * background abort every in-flight provider fetch (Stop / restore).
+   */
+  private channel: PageTranslateChannel | null = null;
   /**
    * Resolved translation parts per segment: one part per sub-segment, or a
    * single part when the segment has none. A null part failed to translate
@@ -62,6 +68,12 @@ export class PageTranslateEngine {
     const progress: TranslateProgress = { total: this.segments.length, done: 0, errors: 0 };
     onProgress({ ...progress });
 
+    // One channel per run: a stale run closing its own channel must never
+    // disturb a newer run's channel (the ownership check below mirrors the
+    // controller check).
+    const channel = createPageTranslateChannel();
+    this.channel = channel;
+
     const sem = new Semaphore(options.concurrency);
 
     const tasks = this.segments.map(async (segment) => {
@@ -71,23 +83,20 @@ export class PageTranslateEngine {
       if (signal.aborted) { sem.release(); return; }
 
       try {
-        const response = await browser.runtime.sendMessage({
-          type: 'TRANSLATE',
-          // No applyAdditionalPrompt: page translation must always produce plain
-          // translations — the supplementary (e.g. dictionary) prompt never applies.
-          payload: {
-            text: segment.text,
-            sourceLang: options.sourceLang,
-            targetLang: options.targetLang,
-          },
+        // No applyAdditionalPrompt: page translation must always produce plain
+        // translations — the supplementary (e.g. dictionary) prompt never applies.
+        const response = await channel.translate({
+          text: segment.text,
+          sourceLang: options.sourceLang,
+          targetLang: options.targetLang,
         });
 
         if (signal.aborted) return;
 
         if (response?.success && response.data.translated.trim()) {
-          const parts = await this.resolveSegmentParts(segment, response.data.translated, options, signal);
+          const parts = await this.resolveSegmentParts(segment, response.data.translated, options, signal, channel);
           // Null = aborted while resolving; leave the segment untranslated.
-          if (parts) {
+          if (parts && !signal.aborted) {
             this.translatedSegments.set(segment.id, parts);
             this.applyParts(segment, parts, options.displayMode);
             progress.done++;
@@ -106,6 +115,10 @@ export class PageTranslateEngine {
     });
 
     await Promise.allSettled(tasks);
+    // Close this run's channel (a no-op when stop() already closed it) and
+    // clear the field only if a newer run has not replaced it.
+    if (this.channel === channel) this.channel = null;
+    channel.close();
     // Only the run that owns the current controller may clear `isRunning` —
     // a stale run finishing late (after stop + a new start) must not.
     if (this.abortController === controller) {
@@ -116,6 +129,9 @@ export class PageTranslateEngine {
 
   stop(): void {
     this.abortController?.abort();
+    // Disconnect the port so the background aborts every in-flight fetch.
+    this.channel?.close();
+    this.channel = null;
     this.isRunning = false;
   }
 
@@ -171,6 +187,7 @@ export class PageTranslateEngine {
     translated: string,
     options: PageTranslateOptions,
     signal: AbortSignal,
+    channel: PageTranslateChannel,
   ): Promise<(string | null)[] | null> {
     const subs = segment.subSegments && segment.subSegments.length > 1
       ? segment.subSegments
@@ -187,18 +204,17 @@ export class PageTranslateEngine {
     for (const sub of subs) {
       if (signal.aborted) return null;
       try {
-        const response = await browser.runtime.sendMessage({
-          type: 'TRANSLATE',
-          payload: {
-            text: sub.text,
-            sourceLang: options.sourceLang,
-            targetLang: options.targetLang,
-          },
+        const response = await channel.translate({
+          text: sub.text,
+          sourceLang: options.sourceLang,
+          targetLang: options.targetLang,
         });
+        if (signal.aborted) return null;
         parts.push(
           response?.success && response.data.translated.trim() ? response.data.translated : null,
         );
       } catch {
+        if (signal.aborted) return null;
         parts.push(null);
       }
     }

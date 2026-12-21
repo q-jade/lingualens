@@ -1,7 +1,7 @@
 import { ProviderManager } from '../providers/manager';
 import { createSttProvider, isSttCapabilityRejection } from '../providers/stt';
 import { getCached, setCache, clearCache as clearTranslationCache, getCacheStats } from './cache';
-import type { AppSettings, ProviderConfig, SttProviderConfig, TranslateRequest, TranslateImageRequest, TranscribeRequest, TranscribeResult, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, TranscribePortMessage, CacheStats } from '../shared/types';
+import type { AppSettings, ProviderConfig, SttProviderConfig, TranslateRequest, TranslateImageRequest, TranscribeRequest, TranscribeResult, MessageResponse, TranslateResult, SettingsPatch, StreamPortMessage, ImageStreamPortMessage, TranscribePortMessage, PageTranslatePortMessage, CacheStats } from '../shared/types';
 import type { PromptOverrides, TranslateCallOptions } from '../providers/base';
 import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_ADDITIONAL_PROMPT, DEFAULT_IMAGE_TRANSLATION_PROMPT } from '../shared/constants';
 import { isLlmProvider } from '../providers/thinking';
@@ -177,7 +177,9 @@ async function translateWithProvider(
   request: TranslateRequest,
   providerConfig: ProviderConfig,
   settings: AppSettings,
+  externalSignal?: AbortSignal,
 ): Promise<TranslateResult> {
+  if (externalSignal?.aborted) throw new Error('TRANSLATION_CANCELLED');
   // Resolved per provider: each may carry its own prompt overrides.
   const prompts = resolvePrompts(request, settings, providerConfig);
   // The cache tag covers every user-editable prompt input — see
@@ -187,6 +189,9 @@ async function translateWithProvider(
     request.text, request.sourceLang, request.targetLang, providerConfig.id, promptTag,
   );
   if (cached) return cached;
+  // The cache read is async: the caller may have cancelled while it was in
+  // flight, before the listener below could observe the abort event.
+  if (externalSignal?.aborted) throw new Error('TRANSLATION_CANCELLED');
 
   const provider = providerManager.getProvider(providerConfig);
   // Prompt inputs are explicit arguments (resolved per provider above),
@@ -194,6 +199,11 @@ async function translateWithProvider(
   // ID in ProviderManager, so either would leak across requests.
   const controller = new AbortController();
   let timedOut = false;
+  // External cancellation (page-translation Stop / port disconnect) aborts
+  // the current attempt through the same controller as the per-attempt
+  // timeout; the two are told apart below.
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -204,17 +214,20 @@ async function translateWithProvider(
     return result;
   } catch (err) {
     // The abort surfaces as a provider-specific AbortError; report the
-    // timeout as a stable code so the caller can distinguish it from a
-    // provider failure and the chain can try the next provider.
+    // timeout/cancel as stable codes so the caller can tell them apart from
+    // a provider failure and the chain can try the next provider.
+    if (externalSignal?.aborted) throw new Error('TRANSLATION_CANCELLED');
     if (timedOut) throw new Error('TRANSLATION_TIMEOUT');
     throw err;
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
 export async function handleTranslate(
   request: TranslateRequest,
+  options?: TranslateCallOptions,
 ): Promise<MessageResponse<TranslateResult>> {
   const settings = await getSettings();
   const chain = buildProviderChain(settings);
@@ -226,17 +239,69 @@ export async function handleTranslate(
   let lastError = '';
 
   for (const providerConfig of chain) {
+    // Cancellation stops the whole chain: trying the next provider after the
+    // caller went away would only burn tokens nobody renders.
+    if (options?.signal?.aborted) {
+      return { success: false, error: 'TRANSLATION_CANCELLED' };
+    }
     try {
       // Prompts are resolved per provider inside translateWithProvider —
       // each provider may carry its own overrides.
-      const result = await translateWithProvider(request, providerConfig, settings);
+      const result = await translateWithProvider(request, providerConfig, settings, options?.signal);
       return { success: true, data: result };
     } catch (err) {
+      if (options?.signal?.aborted) {
+        return { success: false, error: 'TRANSLATION_CANCELLED' };
+      }
       lastError = err instanceof Error ? err.message : 'TRANSLATION_FAILED';
     }
   }
 
   return { success: false, error: lastError };
+}
+
+/**
+ * Page translation over a long-lived `page-translate` Port. Segment requests
+ * are independent and correlated by id; a port disconnect (Stop, restore, or
+ * the tab navigating away) aborts every in-flight provider fetch instead of
+ * letting it run to completion (or to the per-provider timeout) invisibly.
+ */
+export function handlePageTranslatePort(port: Browser.runtime.Port): void {
+  const controllers = new Map<number, AbortController>();
+
+  port.onDisconnect.addListener(() => {
+    for (const controller of controllers.values()) controller.abort();
+    controllers.clear();
+  });
+
+  port.onMessage.addListener(async (raw: unknown) => {
+    const msg = raw as PageTranslatePortMessage;
+    if (msg?.type !== 'translate') return;
+    const controller = new AbortController();
+    controllers.set(msg.id, controller);
+
+    let response: MessageResponse<TranslateResult>;
+    try {
+      response = await handleTranslate(msg.payload, { signal: controller.signal });
+    } catch (err) {
+      response = {
+        success: false,
+        error: err instanceof Error ? err.message : 'TRANSLATION_FAILED',
+      };
+    } finally {
+      controllers.delete(msg.id);
+    }
+
+    try {
+      port.postMessage({
+        type: 'result',
+        id: msg.id,
+        response,
+      } satisfies PageTranslatePortMessage);
+    } catch {
+      /* port already disconnected */
+    }
+  });
 }
 
 /**
