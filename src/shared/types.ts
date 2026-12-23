@@ -287,7 +287,19 @@ export type MessageResponse<T = unknown> =
 
 /** A selection routed to the side panel from a page without a content script. */
 export interface RoutedSidepanelSelection {
+  kind: 'selection';
   text: string;
   sourceLang: string;
   targetLang: string;
 }
+
+/** An audio URL routed to the side panel from the audio context menu. */
+export interface RoutedSidepanelAudio {
+  kind: 'audio';
+  url: string;
+  sourceLang: string;
+  targetLang: string;
+}
+
+/** Any request routed to the side panel from the background. */
+export type RoutedSidepanelRequest = RoutedSidepanelSelection | RoutedSidepanelAudio;

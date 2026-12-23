@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AppSettings, MessageResponse, RoutedSidepanelSelection, TranscriptSegment } from '../../shared/types';
+import type { AppSettings, MessageResponse, RoutedSidepanelRequest, TranscriptSegment } from '../../shared/types';
 import { SUPPORTED_LANGUAGES } from '../../shared/constants';
 import { getTranslatorLanguages, setTranslatorLanguages, subscribeTranslatorLanguages } from '../../shared/translator-languages';
 import { ProviderPicker } from '../../shared/ProviderPicker';
@@ -187,6 +187,14 @@ export function App() {
   // changes what the panel shows bumps it, so a late probe result is ignored
   // instead of overriding the user's newer action.
   const probeTokenRef = useRef(0);
+  // Identifies the newest audio load (file or URL) so only it may turn the
+  // shared loading spinner off — an older request finishing late must not
+  // clear a newer load's spinner.
+  const audioLoadTokenRef = useRef(0);
+  // Audio loaded from the context menu that should start transcribing as soon
+  // as the language pair is ready. Only the context-menu route sets this;
+  // paste/drop/load-link leave it null so they stay manual.
+  const pendingAutoTranscribeRef = useRef<LoadedAudio | null>(null);
 
   // Focus the input as soon as the panel opens so the user can start typing
   // immediately — and again whenever text mode becomes active, since the
@@ -340,6 +348,7 @@ export function App() {
    */
   const resetResult = () => {
     probeTokenRef.current += 1;
+    pendingAutoTranscribeRef.current = null;
     cancelInFlightRef.current?.();
     cancelInFlightRef.current = null;
     setTranslating(false);
@@ -420,6 +429,7 @@ export function App() {
       setSourceError(t('sidepanel.audioTooLarge'));
       return;
     }
+    const loadToken = ++audioLoadTokenRef.current;
     setLoadingAudio(true);
     try {
       // One ArrayBuffer read feeds both the hash (cache identity) and the
@@ -451,23 +461,37 @@ export function App() {
     } catch {
       setSourceError(t('sidepanel.audioReadFailed'));
     } finally {
-      setLoadingAudio(false);
+      if (loadToken === audioLoadTokenRef.current) setLoadingAudio(false);
     }
   };
 
   /** Load audio by URL (dragged from a web page, or a pasted/loaded link). */
-  const loadAudioUrl = async (url: string) => {
+  const loadAudioUrl = async (url: string, options?: { autoTranscribe?: boolean }) => {
     setSourceError(null);
     switchInputMode('audio');
+    const token = probeTokenRef.current;
+    const loadToken = ++audioLoadTokenRef.current;
     setLoadingAudio(true);
     try {
       const { dataUrl, mimeType, sha256 } = await fetchAudioAsDataUrl(url);
       const duration = await readAudioDuration(dataUrl);
+      // A newer action owns the panel now — drop this late result instead of
+      // overwriting it.
+      if (token !== probeTokenRef.current) return;
       // Only a successful load replaces the source and invalidates the result;
       // a failed fetch leaves the previous audio and its translation intact.
       resetResult();
-      setAudio({ dataUrl, name: imageNameFromUrl(url), mimeType, sha256, duration });
+      const loaded: LoadedAudio = {
+        dataUrl,
+        name: imageNameFromUrl(url),
+        mimeType,
+        sha256,
+        duration,
+      };
+      setAudio(loaded);
+      if (options?.autoTranscribe) pendingAutoTranscribeRef.current = loaded;
     } catch (err) {
+      if (token !== probeTokenRef.current) return;
       const code = err instanceof Error ? err.message : '';
       setSourceError(
         code === 'NOT_AN_AUDIO'
@@ -477,7 +501,7 @@ export function App() {
             : t('sidepanel.audioFetchFailed'),
       );
     } finally {
-      setLoadingAudio(false);
+      if (loadToken === audioLoadTokenRef.current) setLoadingAudio(false);
     }
   };
 
@@ -783,6 +807,8 @@ export function App() {
     const dstLang = targetLangRef.current;
     if (!srcLang || !dstLang) return;
 
+    // A manual translate supersedes any pending auto-transcribe.
+    pendingAutoTranscribeRef.current = null;
     cancelInFlightRef.current?.();
     cancelInFlightRef.current = null;
     setTranscribing(true);
@@ -821,6 +847,18 @@ export function App() {
       },
     );
   };
+
+  // Auto-transcribe an audio loaded from the context menu once the language
+  // pair is ready. The object identity check ensures only the exact audio that
+  // requested it triggers, and resetResult/translateAudio clear the ref so a
+  // stale request can never fire later.
+  useEffect(() => {
+    const pending = pendingAutoTranscribeRef.current;
+    if (!pending || audio !== pending) return;
+    if (sourceLang === null || targetLang === null) return;
+    pendingAutoTranscribeRef.current = null;
+    translateAudio();
+  }, [audio, sourceLang, targetLang]);
 
   /**
    * Translate whatever the source holds. All modes share the result area and
@@ -866,6 +904,7 @@ export function App() {
     const trimmed = text.trim();
     if (!trimmed) return;
     probeTokenRef.current += 1;
+    setShowHistory(false);
     // A routed selection is always text — it replaces whatever the source
     // showed, including an image.
     switchInputMode('text');
@@ -879,8 +918,13 @@ export function App() {
     if (srcLang) setSourceLang(srcLang);
     if (dstLang) setTargetLang(dstLang);
     textareaRef.current?.focus();
-    if ((srcLang || sourceLangRef.current) && (dstLang || targetLangRef.current)) {
-      void translateText(trimmed, srcLang, dstLang);
+    // The routed payload normally carries the pair, but it can be empty if the
+    // background failed to read settings (or the panel pulled a placeholder
+    // request): fall back to the pair already loaded in the panel.
+    const effectiveSourceLang = srcLang || sourceLangRef.current;
+    const effectiveTargetLang = dstLang || targetLangRef.current;
+    if (effectiveSourceLang && effectiveTargetLang) {
+      void translateText(trimmed, effectiveSourceLang, effectiveTargetLang);
     } else {
       pendingRouteRef.current = trimmed;
     }
@@ -894,32 +938,73 @@ export function App() {
     void translateText(pending);
   }, [sourceLang, targetLang]);
 
-  // Selections routed from the background on pages where content scripts cannot
-  // run (e.g. the browser PDF viewer): fill the input and translate immediately.
+  /** Load an audio URL routed from the context menu and auto-transcribe it. */
+  const routeAudioToInput = (url: string, srcLang?: string, dstLang?: string) => {
+    probeTokenRef.current += 1;
+    setShowHistory(false);
+    if (isBlobUrl(url)) {
+      switchInputMode('audio');
+      setSourceError(t('sidepanel.blobUrlUnsupported'));
+      return;
+    }
+    // Adopt the page-translation language pair, same as a routed selection.
+    if (srcLang) setSourceLang(srcLang);
+    if (dstLang) setTargetLang(dstLang);
+    void loadAudioUrl(url, { autoTranscribe: true });
+  };
+
+  // Latest handlers for the one-time message listener and the SIDEPANEL_READY
+  // callback, so they always read the current UI language and state.
+  const routeActionsRef = useRef({
+    selection: (_text: string, _srcLang?: string, _dstLang?: string) => { },
+    audio: (_url: string, _srcLang?: string, _dstLang?: string) => { },
+  });
+  routeActionsRef.current = {
+    selection: routeSelectionToInput,
+    audio: routeAudioToInput,
+  };
+
+  // Selections and audio URLs routed from the background on pages where content
+  // scripts cannot run (e.g. the browser PDF viewer) or from the context menu.
   useEffect(() => {
     const onMessage = (
       message: Record<string, unknown>,
       _sender: unknown,
       sendResponse: (response: unknown) => void,
     ) => {
-      if (message?.type !== 'TRANSLATE_SELECTION_VIA_SIDEPANEL') return;
-      const payload = message.payload as {
-        text?: string;
-        sourceLang?: string;
-        targetLang?: string;
-      };
-      const text = (payload?.text ?? '').trim();
-      if (text) routeSelectionToInput(text, payload?.sourceLang, payload?.targetLang);
-      sendResponse({ success: true });
+      if (message?.type === 'TRANSLATE_SELECTION_VIA_SIDEPANEL') {
+        const payload = message.payload as {
+          text?: string;
+          sourceLang?: string;
+          targetLang?: string;
+        };
+        const text = (payload?.text ?? '').trim();
+        if (text) routeActionsRef.current.selection(text, payload?.sourceLang, payload?.targetLang);
+        sendResponse({ success: true });
+      } else if (message?.type === 'TRANSCRIBE_AUDIO_VIA_SIDEPANEL') {
+        const payload = message.payload as {
+          url?: string;
+          sourceLang?: string;
+          targetLang?: string;
+        };
+        const url = (payload?.url ?? '').trim();
+        if (url) routeActionsRef.current.audio(url, payload?.sourceLang, payload?.targetLang);
+        sendResponse({ success: true });
+      }
     };
     browser.runtime.onMessage.addListener(onMessage);
 
-    // Pull a selection that was routed here while this panel was still loading.
+    // Pull a request that was routed here while this panel was still loading.
     browser.runtime
       .sendMessage({ type: 'SIDEPANEL_READY' })
-      .then((res: MessageResponse<RoutedSidepanelSelection | null> | undefined) => {
+      .then((res: MessageResponse<RoutedSidepanelRequest | null> | undefined) => {
         const data = res?.success ? res.data : null;
-        if (data?.text) routeSelectionToInput(data.text, data.sourceLang, data.targetLang);
+        if (!data) return;
+        if (data.kind === 'selection') {
+          routeActionsRef.current.selection(data.text, data.sourceLang, data.targetLang);
+        } else {
+          routeActionsRef.current.audio(data.url, data.sourceLang, data.targetLang);
+        }
       })
       .catch(() => {});
 

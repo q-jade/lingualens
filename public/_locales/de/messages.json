@@ -34,5 +34,9 @@
   "contextMenuTranslateImage": {
     "message": "Bild übersetzen",
     "description": "Context menu item for translating the text inside an image"
+  },
+  "contextMenuTranslateAudio": {
+    "message": "Audio übersetzen",
+    "description": "Context menu item for transcribing and translating an audio element"
   }
 }

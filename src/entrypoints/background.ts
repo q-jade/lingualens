@@ -8,7 +8,7 @@ import {
 import { isTranslatableTabUrl, isBrowserStoreUrl } from '../shared/translatable-tab';
 import { setTranslatorLanguages } from '../shared/translator-languages';
 import { IMAGE_STREAM_PORT_NAME, STREAM_PORT_NAME, TRANSCRIBE_PORT_NAME, PAGE_TRANSLATE_PORT_NAME } from '../shared/types';
-import type { SelectionTriggerMode, RoutedSidepanelSelection } from '../shared/types';
+import type { SelectionTriggerMode, RoutedSidepanelRequest } from '../shared/types';
 
 export default defineBackground(() => {
   registerInstallOnboarding();
@@ -28,18 +28,33 @@ export default defineBackground(() => {
   const pageTranslatePhaseByTab = new Map<number, PageTranslatePhase>();
 
   /**
-   * Selection routed to the side panel before it finished loading (e.g. from the
-   * PDF viewer, where no content script can run). Pulled via SIDEPANEL_READY.
+   * Request routed to the side panel before it finished loading (e.g. a
+   * selection from the PDF viewer, where no content script can run, or an
+   * audio URL from the context menu). Pulled via SIDEPANEL_READY.
    */
-  let pendingSidepanelSelection: RoutedSidepanelSelection | null = null;
+  let pendingSidepanelRequest: RoutedSidepanelRequest | null = null;
 
   /**
-   * Text of the last selection delivered to a mounting side panel via
-   * SIDEPANEL_READY. Lets routeSelectionToSidePanel skip its own sync +
-   * delivery when the freshly mounted panel already pulled the selection
-   * (READY won the race and synced the language pair itself).
+   * Key of the last request delivered to a mounting side panel via
+   * SIDEPANEL_READY. Lets the route* helpers skip their own sync + delivery
+   * when the freshly mounted panel already pulled the request (READY won the
+   * race and synced the language pair itself).
    */
-  let readyDeliveredText: string | null = null;
+  let readyDeliveredKey: string | null = null;
+
+  function selectionKey(text: string): string {
+    return `selection:${text}`;
+  }
+
+  function audioKey(url: string): string {
+    return `audio:${url}`;
+  }
+
+  function requestKey(request: RoutedSidepanelRequest): string {
+    return request.kind === 'selection'
+      ? selectionKey(request.text)
+      : audioKey(request.url);
+  }
 
   /**
    * Fresh presence report sent by the content script when the user opens the
@@ -146,6 +161,11 @@ export default defineBackground(() => {
         id: 'translate-image',
         title: browser.i18n.getMessage('contextMenuTranslateImage') || 'Translate Image',
         contexts: ['image'],
+      }),
+      browser.contextMenus.create({
+        id: 'translate-audio',
+        title: browser.i18n.getMessage('contextMenuTranslateAudio') || 'Translate Audio',
+        contexts: ['audio'],
       }),
       browser.contextMenus.create({
         id: 'translate-page',
@@ -405,8 +425,8 @@ export default defineBackground(() => {
       return;
     }
 
-    // Any stashed side-panel text is stale once the selection is handled in-page.
-    pendingSidepanelSelection = null;
+    // Any stashed side-panel request is stale once the selection is handled in-page.
+    pendingSidepanelRequest = null;
 
     if (await shouldBlockSelectionTranslate(tabId, frameId)) return;
 
@@ -455,10 +475,11 @@ export default defineBackground(() => {
 
   /** Deliver a selection to the side panel (pages where no content script runs). */
   async function routeSelectionToSidePanel(text: string, windowId?: number): Promise<void> {
+    const key = selectionKey(text);
     // The freshly mounted panel may have already pulled this selection via
     // SIDEPANEL_READY (which synced the language pair itself). Skip the
     // redundant sync + delivery in that case.
-    if (pendingSidepanelSelection === null && readyDeliveredText === text) return;
+    if (pendingSidepanelRequest === null && readyDeliveredKey === key) return;
 
     // The side panel is only the vehicle here — the page context wins, so use
     // the page-translation language pair (and persist it as the popup/sidepanel
@@ -466,19 +487,20 @@ export default defineBackground(() => {
     const langs = await syncTranslatorLanguagesWithSettings();
 
     // READY may have consumed the selection while we were syncing.
-    if (pendingSidepanelSelection === null && readyDeliveredText === text) return;
+    if (pendingSidepanelRequest === null && readyDeliveredKey === key) return;
 
-    if (pendingSidepanelSelection === null) {
+    if (pendingSidepanelRequest === null) {
       // Cold start (the fast path did not stash): stash with the resolved pair
       // so a panel mounting before the direct delivery can still pull it.
-      pendingSidepanelSelection = {
+      pendingSidepanelRequest = {
+        kind: 'selection',
         text,
         sourceLang: langs?.sourceLang ?? '',
         targetLang: langs?.targetLang ?? '',
       };
     } else if (langs) {
-      pendingSidepanelSelection.sourceLang = langs.sourceLang;
-      pendingSidepanelSelection.targetLang = langs.targetLang;
+      pendingSidepanelRequest.sourceLang = langs.sourceLang;
+      pendingSidepanelRequest.targetLang = langs.targetLang;
     }
 
     // Best effort: the click handler normally already opened the panel
@@ -489,7 +511,7 @@ export default defineBackground(() => {
     }
 
     // A freshly mounted panel already pulled the pending text via SIDEPANEL_READY.
-    if (pendingSidepanelSelection?.text !== text) return;
+    if (pendingSidepanelRequest?.kind !== 'selection' || pendingSidepanelRequest.text !== text) return;
 
     // Panel already open — deliver directly; clear pending only when a live panel acked.
     const res = await browser.runtime
@@ -499,7 +521,48 @@ export default defineBackground(() => {
       })
       .catch(() => null);
     if (res && typeof res === 'object' && (res as { success?: boolean }).success) {
-      pendingSidepanelSelection = null;
+      pendingSidepanelRequest = null;
+    }
+  }
+
+  /** Deliver an audio URL to the side panel (audio context menu). */
+  async function routeAudioToSidePanel(url: string, windowId?: number): Promise<void> {
+    const key = audioKey(url);
+    if (pendingSidepanelRequest === null && readyDeliveredKey === key) return;
+
+    // Same rule as routed selections: the page context wins, so use the
+    // page-translation language pair and persist it as the popup/sidepanel
+    // preference so the panel UI reflects what will actually be translated.
+    const langs = await syncTranslatorLanguagesWithSettings();
+
+    if (pendingSidepanelRequest === null && readyDeliveredKey === key) return;
+
+    if (pendingSidepanelRequest === null) {
+      pendingSidepanelRequest = {
+        kind: 'audio',
+        url,
+        sourceLang: langs?.sourceLang ?? '',
+        targetLang: langs?.targetLang ?? '',
+      };
+    } else if (langs) {
+      pendingSidepanelRequest.sourceLang = langs.sourceLang;
+      pendingSidepanelRequest.targetLang = langs.targetLang;
+    }
+
+    if (typeof windowId === 'number') {
+      await tryOpenSidePanel(windowId);
+    }
+
+    if (pendingSidepanelRequest?.kind !== 'audio' || pendingSidepanelRequest.url !== url) return;
+
+    const res = await browser.runtime
+      .sendMessage({
+        type: 'TRANSCRIBE_AUDIO_VIA_SIDEPANEL',
+        payload: { url, sourceLang: langs?.sourceLang, targetLang: langs?.targetLang },
+      })
+      .catch(() => null);
+    if (res && typeof res === 'object' && (res as { success?: boolean }).success) {
+      pendingSidepanelRequest = null;
     }
   }
 
@@ -554,34 +617,30 @@ export default defineBackground(() => {
     }
 
     if (message.type === 'SIDEPANEL_READY') {
-      const pending = pendingSidepanelSelection;
+      const pending = pendingSidepanelRequest;
       // Fast answer when there is nothing to route or the pair is already
-      // complete (routeSelectionToSidePanel filled it) — avoids a redundant
-      // settings read + translatorLanguages write on every panel mount.
+      // complete (route*ToSidePanel filled it) — avoids a redundant settings
+      // read + translatorLanguages write on every panel mount.
       if (!pending || (pending.sourceLang && pending.targetLang)) {
-        if (pending?.text) readyDeliveredText = pending.text;
+        if (pending) readyDeliveredKey = requestKey(pending);
         sendResponse({ success: true, data: pending });
-        pendingSidepanelSelection = null;
+        pendingSidepanelRequest = null;
         return false;
       }
-      // The click fast path stashed the selection with empty langs and the
-      // panel mounted before routeSelectionToSidePanel could fill them.
-      // Resolve the pair from settings before answering so the routed text
-      // always carries the page-translation language pair.
+      // The click fast path stashed the request with empty langs and the
+      // panel mounted before route*ToSidePanel could fill them. Resolve the
+      // pair from settings before answering so the routed request always
+      // carries the page-translation language pair.
       void (async () => {
         const langs = await syncTranslatorLanguagesWithSettings();
-        const p = pendingSidepanelSelection;
-        const data =
-          p && langs
-            ? {
-              ...p,
-              sourceLang: p.sourceLang || langs.sourceLang,
-              targetLang: p.targetLang || langs.targetLang,
-            }
-            : p;
+        const p = pendingSidepanelRequest;
+        // In the async branch both langs of p must be empty.
+        const data = p && langs
+          ? { ...p, sourceLang: langs.sourceLang, targetLang: langs.targetLang }
+          : p;
         sendResponse({ success: true, data });
-        if (p?.text) readyDeliveredText = p.text;
-        pendingSidepanelSelection = null;
+        if (p) readyDeliveredKey = requestKey(p);
+        pendingSidepanelRequest = null;
       })();
       return true;
     }
@@ -692,7 +751,7 @@ export default defineBackground(() => {
       // The content script is destroyed on navigation/reload; any earlier
       // right-click presence report is stale (tabId+url may match a reload).
       if (contextMenuPresence?.tabId === tabId) contextMenuPresence = null;
-      if (pendingSidepanelSelection) pendingSidepanelSelection = null;
+      if (pendingSidepanelRequest) pendingSidepanelRequest = null;
       // Reset the selection menu to its text title — the next right-click
       // re-reports the selection state before the menu opens.
       void applySelectionContextMenu(false);
@@ -732,6 +791,28 @@ export default defineBackground(() => {
       const imageUrl = info.srcUrl;
       if (tabId === undefined || !imageUrl) return;
       await translateImageInTab(tabId, imageUrl);
+      return;
+    }
+
+    if (menuId === 'translate-audio') {
+      // Direct right-click on an audio element: info.srcUrl carries the
+      // absolute URL. Open the side panel synchronously while the click
+      // gesture is live, then route the URL there for transcription.
+      const audioUrl = info.srcUrl;
+      if (!audioUrl) return;
+      if (typeof windowId === 'number') {
+        // Placeholder langs — SIDEPANEL_READY resolves them from settings
+        // before answering, so a panel mounting before routeAudioToSidePanel
+        // runs still receives the page-translation language pair.
+        pendingSidepanelRequest = {
+          kind: 'audio',
+          url: audioUrl,
+          sourceLang: '',
+          targetLang: '',
+        };
+        void tryOpenSidePanel(windowId);
+      }
+      await routeAudioToSidePanel(audioUrl, windowId);
       return;
     }
 
@@ -780,7 +861,12 @@ export default defineBackground(() => {
         // Placeholder langs — SIDEPANEL_READY resolves them from settings before
         // answering, so a panel mounting before routeSelectionToSidePanel runs
         // still receives the page-translation language pair.
-        pendingSidepanelSelection = { text: selected, sourceLang: '', targetLang: '' };
+        pendingSidepanelRequest = {
+          kind: 'selection',
+          text: selected,
+          sourceLang: '',
+          targetLang: '',
+        };
         void tryOpenSidePanel(windowId);
       }
       if (tabId === undefined) {
