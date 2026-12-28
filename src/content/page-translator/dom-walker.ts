@@ -2,7 +2,7 @@ import type { ChunkingMode } from '../../shared/types';
 
 const SKIP_TAGS = new Set([
   'SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED',
-  'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'MAP', 'CODE', 'PRE',
+  'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'MAP', 'PRE',
   'KBD', 'SAMP', 'VAR', 'LINGUA-LENS', 'INPUT', 'TEXTAREA',
   'SELECT', 'OPTION', 'OPTGROUP', 'DATALIST', 'BUTTON',
 ]);
@@ -109,10 +109,29 @@ function isPopupOverlay(el: Element): boolean {
 const SKIP_CLASS_RE = /\b(dropdown|popover|tooltip|popup|select-menu|menu-list|listbox|menu-item|dropdown-item|tippy|popper)\b/i;
 const SR_ONLY_RE = /\b(sr-only|visually-hidden|visuallyhidden|screen-reader-only|screenreader)\b/i;
 
-function isInsideSkipTag(node: Node, root: Element): boolean {
+/**
+ * `<code>` is inline by default and appears inside prose (a package name, a
+ * CLI flag), so its text must stay in the segment. A `<code>` styled as a
+ * block is a code block and is skipped like `<pre>`.
+ */
+function isBlockCode(el: Element, cache: WeakMap<Element, boolean>): boolean {
+  const cached = cache.get(el);
+  if (cached !== undefined) return cached;
+  const display = getComputedStyle(el).display;
+  const result = !display.startsWith('inline') && display !== 'contents' && display !== 'ruby';
+  cache.set(el, result);
+  return result;
+}
+
+function isInsideSkipTag(
+  node: Node,
+  root: Element,
+  blockCodeCache: WeakMap<Element, boolean>,
+): boolean {
   let current = node.parentElement;
   while (current && current !== root) {
     if (SKIP_TAGS.has(current.tagName)) return true;
+    if (current.tagName === 'CODE' && isBlockCode(current, blockCodeCache)) return true;
     const role = current.getAttribute('role');
     if (role && SKIP_ROLES.has(role)) return true;
     if (current.getAttribute('aria-hidden') === 'true') return true;
@@ -125,6 +144,33 @@ function isInsideSkipTag(node: Node, root: Element): boolean {
     current = current.parentElement;
   }
   return false;
+}
+
+function isInsideInlineCode(node: Node, root: Element): boolean {
+  let current = node.parentElement;
+  while (current && current !== root) {
+    if (current.tagName === 'CODE') return true;
+    current = current.parentElement;
+  }
+  return false;
+}
+
+/**
+ * A segment whose text is entirely inline code (plus punctuation) has nothing
+ * to translate — e.g. `<code>--flag</code>,`.
+ *
+ * The walk stops at the segment's block ancestor: a `<code>` wrapping a block
+ * (e.g. `<code><div>…</div></code>`) is not inline code for that block's text,
+ * even though its computed display may still be `inline`.
+ */
+function isOnlyInlineCodeOrPunctuation(nodes: Text[], root: Element): boolean {
+  if (nodes.length === 0) return false;
+  const ancestor = findBlockAncestor(nodes[0], root);
+  return nodes.every((node) => {
+    if (isInsideInlineCode(node, ancestor)) return true;
+    const trimmed = (node.textContent ?? '').trim();
+    return trimmed === '' || /^[^\w\s]+$/.test(trimmed);
+  });
 }
 
 function isBlockLike(tagName: string): boolean {
@@ -189,8 +235,41 @@ interface NodeGroup {
   nodes: Text[];
 }
 
+/**
+ * True when the DOM has whitespace between two adjacent text nodes — either at
+ * the edges of the nodes themselves or in a whitespace-only text node between
+ * them. Rebuilding text with this check avoids inserting a space before
+ * punctuation (e.g. `<code>--flag</code>, <code>--x</code>`).
+ */
+function hasWhitespaceBetween(previous: Text, next: Text): boolean {
+  const prevRaw = previous.textContent ?? '';
+  const nextRaw = next.textContent ?? '';
+  if (/\s$/.test(prevRaw) || /^\s/.test(nextRaw)) return true;
+  const range = document.createRange();
+  try {
+    range.setStartAfter(previous);
+    range.setEndBefore(next);
+    return /\s/.test(range.toString());
+  } catch {
+    return false;
+  } finally {
+    range.detach();
+  }
+}
+
 function textFromNodes(nodes: Text[]): string {
-  return nodes.map((n) => n.textContent?.trim()).filter(Boolean).join(' ');
+  let text = '';
+  let prev: Text | null = null;
+  for (const node of nodes) {
+    const trimmed = (node.textContent ?? '').trim();
+    if (!trimmed) continue;
+    if (prev && hasWhitespaceBetween(prev, node)) {
+      text += ' ';
+    }
+    text += trimmed;
+    prev = node;
+  }
+  return text;
 }
 
 function hasLineBreakBetween(previous: Text, next: Text): boolean {
@@ -262,7 +341,7 @@ function splitGroup(
   limit: number,
   idCounter: { value: number },
 ): TextSegment[] {
-  const fullText = nodes.map((n) => n.textContent?.trim()).filter(Boolean).join(' ');
+  const fullText = textFromNodes(nodes);
   if (fullText.length <= 1) return [];
 
   if (fullText.length <= limit) {
@@ -273,13 +352,16 @@ function splitGroup(
   // Build a char-offset map: for each text node, record where it starts in fullText
   const nodeOffsets: { node: Text; start: number; end: number; trimmed: string }[] = [];
   let offset = 0;
+  let prev: Text | null = null;
   for (const node of nodes) {
     const trimmed = node.textContent?.trim() ?? '';
     if (!trimmed) continue;
+    if (prev && hasWhitespaceBetween(prev, node)) offset += 1;
     const start = offset;
     const end = offset + trimmed.length;
     nodeOffsets.push({ node, start, end, trimmed });
-    offset = end + 1; // +1 for the space join
+    offset = end;
+    prev = node;
   }
 
   const segments: TextSegment[] = [];
@@ -406,10 +488,11 @@ export function extractSegments(
   root: Element = document.body,
   chunkingMode: ChunkingMode = 'quality',
 ): TextSegment[] {
+  const blockCodeCache = new WeakMap<Element, boolean>();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (!node.textContent?.trim()) return NodeFilter.FILTER_REJECT;
-      if (isInsideSkipTag(node, root)) return NodeFilter.FILTER_REJECT;
+      if (isInsideSkipTag(node, root, blockCodeCache)) return NodeFilter.FILTER_REJECT;
       const parent = node.parentElement;
       if (!parent) return NodeFilter.FILTER_REJECT;
       if (!isVisible(parent)) return NodeFilter.FILTER_REJECT;
@@ -443,6 +526,8 @@ export function extractSegments(
   }
 
   segments = segments.filter((seg) => !shouldSkipTranslation(seg.text));
+  // A segment made up entirely of inline code (plus punctuation) has nothing to translate.
+  segments = segments.filter((seg) => !isOnlyInlineCodeOrPunctuation(seg.textNodes, root));
   segments = mergeSmallSegments(segments, limit);
 
   return segments;

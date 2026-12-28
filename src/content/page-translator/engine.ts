@@ -36,6 +36,8 @@ export class PageTranslateEngine {
    */
   private translatedSegments = new Map<string, (string | null)[]>();
   private bilingualInserted: HTMLElement[] = [];
+  /** Inline elements hidden because replace mode emptied them (restored on restore/switchMode). */
+  private hiddenEmpty: { el: HTMLElement; prevDisplay: string }[] = [];
   private isRunning = false;
 
   get running(): boolean {
@@ -137,6 +139,7 @@ export class PageTranslateEngine {
 
   restore(): void {
     this.stop();
+    this.restoreHiddenEmpty();
     for (const segment of this.segments) {
       for (let i = 0; i < segment.textNodes.length; i++) {
         if (segment.textNodes[i].parentNode) {
@@ -150,6 +153,7 @@ export class PageTranslateEngine {
   }
 
   switchMode(mode: DisplayMode): void {
+    this.restoreHiddenEmpty();
     for (const segment of this.segments) {
       for (let i = 0; i < segment.textNodes.length; i++) {
         if (segment.textNodes[i].parentNode) {
@@ -247,6 +251,7 @@ export class PageTranslateEngine {
         for (let i = 1; i < textNodes.length; i++) {
           textNodes[i].textContent = '';
         }
+        this.hideEmptyInlineAncestors(textNodes.slice(1));
       }
     } else {
       const marker = document.createElement('div');
@@ -258,6 +263,43 @@ export class PageTranslateEngine {
         this.bilingualInserted.push(marker);
       }
     }
+  }
+
+  /**
+   * In replace mode the translated text is written into the first text node and
+   * the rest are cleared. Inline wrappers around cleared nodes (e.g. `<code>`,
+   * `<strong>`) are left empty; hide them so their padding/background does not
+   * render as an empty box. Restored by `restoreHiddenEmpty`.
+   */
+  private hideEmptyInlineAncestors(nodes: Text[]): void {
+    for (const node of nodes) {
+      let current = node.parentElement;
+      while (current && PageTranslateEngine.INLINE_TAGS.has(current.tagName)) {
+        if (this.isElementEmpty(current)) {
+          this.hideElement(current);
+        }
+        current = current.parentElement;
+      }
+    }
+  }
+
+  private isElementEmpty(el: Element): boolean {
+    if ((el.textContent ?? '').trim() !== '') return false;
+    return !el.querySelector('img, svg, video, canvas, iframe, input, button, select, textarea, br');
+  }
+
+  private hideElement(el: Element): void {
+    if (!(el instanceof HTMLElement)) return;
+    if (this.hiddenEmpty.some((h) => h.el === el)) return;
+    this.hiddenEmpty.push({ el, prevDisplay: el.style.display });
+    el.style.display = 'none';
+  }
+
+  private restoreHiddenEmpty(): void {
+    for (const { el, prevDisplay } of this.hiddenEmpty) {
+      el.style.display = prevDisplay;
+    }
+    this.hiddenEmpty = [];
   }
 
   private static INLINE_TAGS = new Set([
