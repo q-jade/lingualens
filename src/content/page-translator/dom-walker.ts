@@ -52,9 +52,13 @@ function shouldSkipTranslation(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length <= 1) return true;
 
-  if (/^[\d,.\s%$€¥£+\-*/=()]+$/.test(trimmed)) return true;
+  // `\p{N}` instead of `\d`: Unicode digits (½, ①, …) count as pure numbers too.
+  if (/^[\p{N},.\s%$€¥£+\-*/=()]+$/u.test(trimmed)) return true;
 
-  if (/^[^\w\s]+$/.test(trimmed)) return true;
+  // Pure punctuation/symbols. Unicode-aware check: `\w` is ASCII-only, so
+  // words in non-Latin scripts (Cyrillic, CJK, …) would match `[^\w\s]` and
+  // be mistaken for punctuation.
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return true;
 
   if (/^(https?:\/\/|www\.|\.{0,2}\/[\w/@.-]+|\S+@\S+\.\S+)/.test(trimmed)) return true;
 
@@ -169,7 +173,7 @@ function isOnlyInlineCodeOrPunctuation(nodes: Text[], root: Element): boolean {
   return nodes.every((node) => {
     if (isInsideInlineCode(node, ancestor)) return true;
     const trimmed = (node.textContent ?? '').trim();
-    return trimmed === '' || /^[^\w\s]+$/.test(trimmed);
+    return trimmed === '' || !/[\p{L}\p{N}]/u.test(trimmed);
   });
 }
 
