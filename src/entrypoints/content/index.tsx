@@ -7,6 +7,7 @@ import {
   markContextMenuInExtensionUI,
 } from './selection-ui-guard';
 import { initI18n } from '../../shared/i18n';
+import { isTooShortToTranslate } from '../../shared/translatable-text';
 import './style.css';
 
 const OVERLAY_Z = '2147483647';
@@ -282,7 +283,7 @@ export default defineContentScript({
           return;
         }
 
-        if (!text || text.length <= 1) return;
+        if (!text || isTooShortToTranslate(text)) return;
 
         const mode = appHandle?.getSelectionTriggerMode() ?? 'icon';
         switch (mode) {
@@ -351,7 +352,7 @@ export default defineContentScript({
       }
 
       const text = selection?.toString().trim();
-      if (!text || text.length <= 1) return;
+      if (!text || isTooShortToTranslate(text)) return;
 
       if (appHandle) {
         appHandle.translateNow(text);
@@ -400,7 +401,7 @@ export default defineContentScript({
           const tryTranslateFromSelection = (): boolean => {
             const selection = window.getSelection();
             const text = selection?.toString().trim() ?? '';
-            if (!text || text.length <= 1) return false;
+            if (!text || isTooShortToTranslate(text)) return false;
             if (!selection?.rangeCount) return false;
             if (appHandle) {
               appHandle.translateNow(text);

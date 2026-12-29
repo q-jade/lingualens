@@ -6,6 +6,7 @@ import {
   type PageTranslatePhase,
 } from '../shared/page-translate-phase';
 import { isTranslatableTabUrl, isBrowserStoreUrl } from '../shared/translatable-tab';
+import { isTooShortToTranslate } from '../shared/translatable-text';
 import { setTranslatorLanguages } from '../shared/translator-languages';
 import { IMAGE_STREAM_PORT_NAME, STREAM_PORT_NAME, TRANSCRIBE_PORT_NAME, PAGE_TRANSLATE_PORT_NAME } from '../shared/types';
 import type { SelectionTriggerMode, RoutedSidepanelRequest } from '../shared/types';
@@ -431,7 +432,7 @@ export default defineBackground(() => {
     if (await shouldBlockSelectionTranslate(tabId, frameId)) return;
 
     const text = (await readSelectedTextFromTab(tabId, frameId)).trim();
-    if (text.length > 1) {
+    if (!isTooShortToTranslate(text)) {
       await browser.tabs
         .sendMessage(tabId, { type: 'TRANSLATE_SELECTION_TEXT', payload: { text } })
         .catch(warnTabTranslateUnreachable);

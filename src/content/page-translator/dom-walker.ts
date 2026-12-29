@@ -1,4 +1,5 @@
 import type { ChunkingMode } from '../../shared/types';
+import { isTooShortToTranslate } from '../../shared/translatable-text';
 
 const SKIP_TAGS = new Set([
   'SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED',
@@ -50,7 +51,7 @@ const FILE_EXT_RE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|rs|go|java|kt|scala|c
  */
 function shouldSkipTranslation(text: string): boolean {
   const trimmed = text.trim();
-  if (trimmed.length <= 1) return true;
+  if (isTooShortToTranslate(trimmed)) return true;
 
   // `\p{N}` instead of `\d`: Unicode digits (½, ①, …) count as pure numbers too.
   if (/^[\p{N},.\s%$€¥£+\-*/=()]+$/u.test(trimmed)) return true;
@@ -295,7 +296,7 @@ function splitByLineBreaks(nodes: Text[]): SubSegment[] {
 
   function flush() {
     const text = textFromNodes(currentNodes);
-    if (text.length <= 1) {
+    if (isTooShortToTranslate(text)) {
       currentNodes = [];
       return;
     }
@@ -325,7 +326,7 @@ function createSegment(nodes: Text[], idCounter: { value: number }): TextSegment
     ? subSegments.map((s) => s.text).join('\n')
     : textFromNodes(nodes);
 
-  if (text.length <= 1) return null;
+  if (isTooShortToTranslate(text)) return null;
 
   return {
     id: `seg-${idCounter.value++}`,
@@ -346,7 +347,7 @@ function splitGroup(
   idCounter: { value: number },
 ): TextSegment[] {
   const fullText = textFromNodes(nodes);
-  if (fullText.length <= 1) return [];
+  if (isTooShortToTranslate(fullText)) return [];
 
   if (fullText.length <= limit) {
     const segment = createSegment(nodes, idCounter);
