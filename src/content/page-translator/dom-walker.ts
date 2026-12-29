@@ -26,20 +26,42 @@ const SAFETY_LIMIT = 4000;
 const MAX_SEGMENT_CHARS = 800;
 const MIN_SEGMENT_CHARS = 100;
 
+/**
+ * Single words that are unambiguous brand / product / technical names.
+ * Ordinary dictionary words must NOT be listed here even when they double
+ * as brands (apple, windows, edge, opera, rust, react, vue, meta, slack,
+ * notion, yarn, todo, …): a standalone word can be real prose that needs
+ * translating.
+ */
 const SKIP_WORDS = new Set([
   'github', 'huggingface', 'google', 'facebook', 'twitter', 'youtube',
-  'instagram', 'linkedin', 'reddit', 'discord', 'slack', 'notion',
-  'figma', 'vercel', 'netlify', 'heroku', 'aws', 'azure', 'docker',
-  'kubernetes', 'nginx', 'apache', 'linux', 'windows', 'macos',
-  'chrome', 'firefox', 'safari', 'edge', 'opera',
-  'javascript', 'typescript', 'python', 'rust', 'golang',
-  'react', 'vue', 'angular', 'svelte', 'nextjs', 'nuxt',
-  'npm', 'yarn', 'pnpm', 'webpack', 'vite', 'eslint',
-  'openai', 'anthropic', 'meta', 'microsoft', 'apple', 'amazon',
-  'ok', 'n/a', 'todo', 'null', 'undefined', 'true', 'false',
+  'instagram', 'linkedin', 'reddit', 'figma', 'vercel', 'netlify',
+  'heroku', 'aws', 'docker', 'kubernetes', 'nginx', 'apache',
+  'linux', 'macos', 'firefox', 'javascript', 'typescript', 'golang',
+  'nextjs', 'nuxt', 'npm', 'pnpm', 'webpack', 'eslint',
+  'openai', 'anthropic', 'microsoft', 'amazon', 'n/a',
 ]);
 
 const FILE_EXT_RE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|rb|rs|go|java|kt|scala|c|cpp|cc|h|hpp|cs|swift|css|scss|sass|less|html?|xml|svg|json[l5]?|ya?ml|toml|ini|cfg|conf|env|sh|bash|zsh|bat|cmd|ps1|md|mdx|rst|txt|log|csv|sql|graphql|proto|wasm|dll|so|dylib|exe|bin|png|jpe?g|gif|webp|ico|mp[34]|wav|pdf|zip|tar|gz|bz2|xz|rar|7z|woff2?|ttf|otf|eot|lock|map|d\.ts)$/i;
+
+/**
+ * Full-text URL / e-mail detection. The URL token class is ASCII-only on
+ * purpose: `\S+` also matches non-Latin text, so a URL directly followed by
+ * CJK prose with no separating space would be mistaken for a pure URL and
+ * skipped. Trailing sentence punctuation is allowed, including full-width
+ * forms. Paths are NOT matched here — they share one rule below regardless
+ * of whether they start with `/`, `./`, or `../`.
+ */
+const URL_EMAIL_RE =
+  /^(?:(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+|(?:mailto:)?[A-Za-z0-9._%+-]+@[^\s@]+\.[A-Za-z]{2,})[.,;:!?。、，；：！？]?$/;
+
+/**
+ * Path shape: optional `.` / `..` prefix, optional leading `/`, then
+ * word-like segments joined by `/` (src/components/file.ts, /api/v1/chat,
+ * ./foo, ../bar). The slash-count / extension rule lives in
+ * shouldSkipTranslation so prose such as "and/or" is not treated as a path.
+ */
+const PATH_RE = /^(?:\.{1,2})?\/?[\w@.-]+(?:\/[\w@.-]+)*$/;
 
 /**
  * Returns true if the text doesn't need translation:
@@ -53,26 +75,46 @@ function shouldSkipTranslation(text: string): boolean {
   const trimmed = text.trim();
   if (isTooShortToTranslate(trimmed)) return true;
 
-  // `\p{N}` instead of `\d`: Unicode digits (½, ①, …) count as pure numbers too.
-  if (/^[\p{N},.\s%$€¥£+\-*/=()]+$/u.test(trimmed)) return true;
+  // `\p{N}` / `\p{Sc}` instead of `\d` and a hardcoded currency list: Unicode
+  // digits (½, ①, …) and currency symbols (₽, ₹, ￥, …) are covered too; `:`
+  // lets clock times (10:30) through.
+  if (/^[\p{N},.\s%\p{Sc}+\-*/=():]+$/u.test(trimmed)) return true;
 
   // Pure punctuation/symbols. Unicode-aware check: `\w` is ASCII-only, so
   // words in non-Latin scripts (Cyrillic, CJK, …) would match `[^\w\s]` and
   // be mistaken for punctuation.
   if (!/[\p{L}\p{N}]/u.test(trimmed)) return true;
 
-  if (/^(https?:\/\/|www\.|\.{0,2}\/[\w/@.-]+|\S+@\S+\.\S+)/.test(trimmed)) return true;
+  // URL and email must be the WHOLE text. A prefix-only match would skip a
+  // sentence that merely starts with an inline-code URL.
+  if (URL_EMAIL_RE.test(trimmed)) return true;
 
-  // Relative paths without prefix: word/word/... (no spaces, at least one /)
-  if (/^[\w@.-]+(?:\/[\w@.-]+)+$/.test(trimmed)) return true;
+  // Paths (relative, `./` / `../` prefixed, or absolute) all share one rule:
+  // a `./` or `../` prefix is unambiguous relative-path notation, so it
+  // always counts as a path. Otherwise require at least two `/` separators
+  // (src/components/file.ts, /api/v1/chat) or one separator plus a known
+  // file extension (src/file.ts); a single slash between plain words
+  // ("and/or", "ON/OFF") is ordinary text.
+  if (PATH_RE.test(trimmed)) {
+    if (/^\.{1,2}\//.test(trimmed)) return true;
+    const slashes = trimmed.split('/').length - 1;
+    if (slashes >= 2) return true;
+    if (slashes >= 1 && FILE_EXT_RE.test(trimmed)) return true;
+  }
 
   // Bare filenames with known extensions (e.g., package.json, dom-walker.ts)
   if (/^[\w.-]+$/.test(trimmed) && FILE_EXT_RE.test(trimmed)) return true;
 
-  const words = trimmed.split(/\s+/);
-  if (words.length === 1) {
-    const lower = trimmed.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (SKIP_WORDS.has(lower)) return true;
+  // Only an ASCII-only single word can be a brand/tech term. Without the
+  // ASCII guard, stripping non-ASCII letters would turn mixed phrases like
+  // "Python代码" into "python" and skip them.
+  if (/^[\x00-\x7F]+$/.test(trimmed)) {
+    const words = trimmed.split(/\s+/);
+    if (words.length === 1) {
+      // Keep `/` so the `n/a` entry can match; other punctuation is stripped.
+      const lower = trimmed.toLowerCase().replace(/[^a-z0-9/]/g, '');
+      if (SKIP_WORDS.has(lower)) return true;
+    }
   }
 
   return false;
