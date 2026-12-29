@@ -9,7 +9,7 @@ Recommended testing method (no API key required, works entirely offline):
 5. Open any https:// webpage and select text — click the floating LinguaLens icon to translate
 6. Image translation: select an image (or right-click it) and click the trigger / "Translate Image" menu item — the panel shows the image with the text inside it translated
 7. Side panel image: open the side panel, switch to Image, and paste, drop, or open a local image — the translated text appears and streams in
-8. Audio translation: in Settings add a speech-to-text provider (a local speaches server at http://localhost:8000/v1 needs no API key; cloud STT presets use your own key), switch the side panel to Audio, and open, drop, or load an audio file or link — the transcript appears, then its translation
+8. Audio translation: add an STT provider in Settings (local speaches at http://localhost:8000/v1 needs no API key), switch the side panel to Audio, and open, drop, or load an audio file or link — the transcript appears, then its translation. Or right-click an audio element and choose "Translate Audio".
 9. Right-click the page and choose "Translate This Page" for full-page bilingual translation
 
 If Ollama is unavailable, the extension also supports any cloud preset — OpenAI-compatible LLM endpoints, speech-to-text endpoints, DeepL, or Google Cloud Translation — using API keys provided by the tester. Each provider has a "Verify" button in Settings. Without a verified provider, translation shows "No active provider".

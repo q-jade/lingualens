@@ -36,7 +36,7 @@ Traducción de imágenes
 Seleccione una imagen en la página (o haga clic derecho sobre ella) y el panel mostrará la imagen con el texto traducido. Las selecciones mixtas prefieren la imagen. Requiere un proveedor LLM con modelo de visión: active "Soporte de imágenes" por proveedor en Ajustes (activado por defecto). El prompt de imagen está integrado y no es editable. El modo de imagen del panel lateral también traduce una imagen pegada, arrastrada o abierta.
 
 Traducción de audio
-Cambia al modo de audio del panel lateral y abre, pega o arrastra un archivo o enlace de audio. Un proveedor de transcripción configurado en Ajustes lo transcribe primero y, después, tus proveedores de traducción habituales traducen la transcripción.
+Cambia al modo de audio del panel lateral y abre, pega o arrastra un archivo o enlace de audio, o haz clic derecho en un elemento de audio de una página y elige "Traducir audio". Un proveedor de transcripción configurado en Ajustes lo transcribe primero y, después, tus proveedores de traducción habituales traducen la transcripción.
 
 Traducción bilingüe de página completa
 Convierte artículos, documentos y páginas largas en lectura bilingüe en línea o por sustitución sin salir del sitio. Alterna entre modos en cualquier momento desde la barra de estado. Inicia desde el popup ("Traducir esta página"), el menú contextual de la página, o Alt+Shift+T. Una barra de estado muestra el progreso y permite detener la traducción, restaurar el texto original o cambiar el modo de visualización.

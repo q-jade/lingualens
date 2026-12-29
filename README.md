@@ -12,7 +12,7 @@ LinguaLens is a browser extension built with [WXT](https://wxt.dev/) and React. 
 
 - **Selection translation** — Select text on any page; a floating trigger appears. Choose from four trigger modes: icon, instant, modifier key, or off. Right-click **Translate** or use the keyboard shortcut for one-step translation. Pin the panel to translate multiple selections without reopening. Switch providers or the target language — with instant re-translation — directly from the panel.
 - **Image translation** — Select an image or right-click it to translate its text with a vision-capable LLM. The side panel also takes a pasted, dragged, or opened image. See [Image translation](#image-translation) for setup and usage.
-- **Audio translation** — Open, paste, or drop an audio file or link in the side panel: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
+- **Audio translation** — Open, paste, or drop an audio file or link in the side panel, or right-click an audio element on a page and choose **Translate Audio**: a speech-to-text provider transcribes it, then your regular translation providers translate the transcript. See [Audio translation](#audio-translation) for setup.
 - **Full-page translation** — Inject bilingual translations inline while preserving layout. Choose **Quality** (larger chunks, better context) or **Speed** (smaller chunks, faster updates) in settings.
 - **Multiple providers** — Ollama, LM Studio, OpenAI-compatible APIs, OpenAI, DeepSeek, DeepL, Google Cloud Translation, BigModel/Z.ai, OpenRouter, Google Gemini, Alibaba Cloud Bailian, Qwen AI, MiniMax, NVIDIA. Switch provider from any UI surface — popup, side panel, or the translation panel itself.
 - **Provider fallback** — If the default provider fails, try the next configured provider in order.
@@ -108,13 +108,15 @@ The side panel accepts images directly too: paste or drag in an image or image l
 
 Transcription and translation are independent: any speech-to-text endpoint can be combined with any translation provider. Transcripts are cached like translations, keyed by the file content.
 
+You can also right-click an `<audio>` element on a web page and choose **Translate Audio**: the side panel opens in audio mode with the page-translation language pair and starts transcribing and translating automatically.
+
 ### Full-page translation
 
 - **Popup:** **Translate This Page**
 - **Shortcut (default):** `Alt+Shift+T`
 - **Context menu:** **Translate This Page** on the page; switches to **Stop Page Translation** while translating and **Restore Original Page** when finished
 
-Use the on-page status bar to stop or restore the original text.
+Use the on-page status bar to stop or restore the original text. Stopping, restoring, or navigating away aborts in-flight translation requests; a provider that stalls is timed out and skipped so fallback providers can take over.
 
 ### Popup & side panel
 

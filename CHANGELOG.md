@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.16.0] - 2026-12-29
+
+### Added
+
+- Audio context menu: right-click an audio element on a page and choose **Translate Audio** to open it in the side panel and start transcribing and translating.
+- Page translation cancels in-flight requests when you stop it, restore the page, or navigate away.
+- Request timeouts: a translation provider that stalls for 60 seconds is aborted so the fallback chain can move on, and a text or image stream that receives no new data for 120 seconds times out instead of spinning forever.
+
+### Fixed
+
+- Full-page translation no longer drops text inside inline `<code>` elements.
+- Full-page translation and selection translation no longer skip single CJK characters, non-Latin words (such as Russian or Chinese), or phrases that merely start with a URL, path, or brand name, or ordinary words like `apple`, `windows`, or `true` that were listed as brand names.
+
 ## [0.15.0] - 2026-12-16
 
 ### Added
@@ -277,6 +290,7 @@ All notable changes to this project are documented in this file.
 - Providers: Ollama, LM Studio, OpenAI-compatible, OpenAI, DeepSeek, DeepL, Google Translate, custom HTTP API.
 - Provider fallback chain, translation cache, LLM prompt template, and disable-thinking option for LLM backends.
 
+[0.16.0]: https://github.com/q-jade/lingualens/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/q-jade/lingualens/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/q-jade/lingualens/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/q-jade/lingualens/compare/v0.12.0...v0.13.0

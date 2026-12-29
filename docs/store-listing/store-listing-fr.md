@@ -36,7 +36,7 @@ Traduction d'images
 Sélectionnez une image sur la page (ou faites un clic droit dessus) et le panneau affiche l'image avec le texte qu'elle contient, traduit. Les sélections mixtes privilégient l'image. Nécessite un fournisseur LLM avec un modèle de vision : activez « Prise en charge des images » par fournisseur dans les paramètres (activé par défaut). Le prompt d'image est intégré et non modifiable. Le mode image du panneau latéral traduit aussi une image collée, glissée ou ouverte.
 
 Traduction audio
-Basculez le panneau latéral sur le mode audio et ouvrez, collez ou glissez un fichier ou un lien audio. Un fournisseur de transcription configuré dans les paramètres le transcrit d'abord, puis vos fournisseurs de traduction habituels traduisent la transcription.
+Basculez le panneau latéral sur le mode audio et ouvrez, collez ou glissez un fichier ou un lien audio, ou faites un clic droit sur un élément audio d'une page et choisissez « Traduire l’audio ». Un fournisseur de transcription configuré dans les paramètres le transcrit d'abord, puis vos fournisseurs de traduction habituels traduisent la transcription.
 
 Traduction bilingue de page entière
 Convertissez des articles, documents et longues pages en lecture bilingue ou en remplacement intégré sans quitter le site. Basculez entre les modes à tout moment depuis la barre d'état. Lancez depuis la popup (« Traduire cette page »), le menu contextuel de la page, ou Alt+Shift+T. Une barre d'état affiche la progression et permet d'arrêter la traduction, de restaurer le texte original ou de changer le mode d'affichage.

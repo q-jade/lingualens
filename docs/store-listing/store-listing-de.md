@@ -36,7 +36,7 @@ Bildübersetzung
 Wählen Sie ein Bild auf der Seite aus (oder klicken Sie mit der rechten Maustaste darauf) — das Panel zeigt das Bild mit dem übersetzten Text darin. Gemischte Auswahlen bevorzugen das Bild. Erfordert einen LLM-Provider mit vision-fähigem Modell — aktivieren Sie „Bildunterstützung" pro Provider in den Einstellungen (standardmäßig aktiviert). Der Bild-Prompt ist integriert und nicht bearbeitbar. Der Bildmodus der Seitenleiste übersetzt auch ein eingefügtes, abgelegtes oder geöffnetes Bild.
 
 Audioübersetzung
-Wechseln Sie in der Seitenleiste in den Audiomodus und öffnen Sie eine Audiodatei oder einen Link, fügen Sie sie ein oder ziehen Sie sie hinein. Ein in den Einstellungen konfigurierter Anbieter für Spracherkennung transkribiert die Audiodatei; anschließend übersetzen Ihre regulären Übersetzungsanbieter das Transkript.
+Wechseln Sie in der Seitenleiste in den Audiomodus und öffnen Sie eine Audiodatei oder einen Link, fügen Sie sie ein oder ziehen Sie sie hinein, oder klicken Sie mit der rechten Maustaste auf ein Audioelement auf einer Webseite und wählen Sie „Audio übersetzen". Ein in den Einstellungen konfigurierter Anbieter für Spracherkennung transkribiert die Audiodatei; anschließend übersetzen Ihre regulären Übersetzungsanbieter das Transkript.
 
 Zweisprachige Ganzseitenübersetzung
 Verwandeln Sie Artikel, Dokumente und lange Seiten in zweisprachige oder ersetzende Leseansicht, ohne die Seite zu verlassen. Wechseln Sie jederzeit über die Statusleiste zwischen den Modi. Starten Sie über das Popup („Diese Seite übersetzen"), das Seiten-Kontextmenü oder Alt+Shift+T. Eine Statusleiste zeigt den Fortschritt und ermöglicht das Anhalten der Übersetzung, das Wiederherstellen des Originaltexts oder das Wechseln des Anzeigemodus.
