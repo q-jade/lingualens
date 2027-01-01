@@ -55,6 +55,7 @@ export function startTranscribe(
   port.onMessage.addListener((raw: unknown) => {
     if (closed) return;
     const msg = raw as TranscribePortMessage;
+    if (msg?.type === 'ping') return; // SW keepalive — resets the idle timer
     if (msg?.type === 'done') {
       closed = true; // handlers must not run after the terminal message
       try {

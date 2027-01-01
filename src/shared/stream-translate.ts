@@ -101,6 +101,11 @@ function startStreamOverPort<P extends TranslateRequest | TranslateImageRequest>
     if (closed) return;
     const msg = raw as StreamPortMessage | ImageStreamPortMessage;
     switch (msg?.type) {
+      case 'ping':
+        // Background keepalive during a silent window (non-stream fallback):
+        // proves the background is alive, but is not model output, so it
+        // must NOT reset the UI's STREAM_IDLE_TIMEOUT_MS window.
+        break;
       case 'chunk':
         // Any chunk proves the background/provider is still alive (even a
         // whitespace-only delta), so the idle window restarts here.

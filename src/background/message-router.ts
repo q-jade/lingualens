@@ -265,6 +265,7 @@ export async function handleTranslate(
  * are independent and correlated by id; a port disconnect (Stop, restore, or
  * the tab navigating away) aborts every in-flight provider fetch instead of
  * letting it run to completion (or to the per-provider timeout) invisibly.
+ * `ping` keepalives are ignored by the receiver (`channel.ts`).
  */
 export function handlePageTranslatePort(port: Browser.runtime.Port): void {
   const controllers = new Map<number, AbortController>();
@@ -277,6 +278,7 @@ export function handlePageTranslatePort(port: Browser.runtime.Port): void {
   port.onMessage.addListener(async (raw: unknown) => {
     const msg = raw as PageTranslatePortMessage;
     if (msg?.type !== 'translate') return;
+    const releaseKeepalive = keepPortAlive(port);
     const controller = new AbortController();
     controllers.set(msg.id, controller);
 
@@ -289,6 +291,7 @@ export function handlePageTranslatePort(port: Browser.runtime.Port): void {
         error: err instanceof Error ? err.message : 'TRANSLATION_FAILED',
       };
     } finally {
+      releaseKeepalive();
       controllers.delete(msg.id);
     }
 
@@ -457,6 +460,59 @@ function verboseJsonHealthKey(sttId: string): string {
 const STT_TIMEOUT_MS = 5 * 60 * 1000;
 
 /**
+ * Interval between keepalive heartbeats on a long-lived port that is waiting
+ * on a silent `fetch`. Chrome terminates an MV3 service worker after ~30s
+ * without an extension event, port message or extension API call; an open
+ * port or an in-flight `fetch` alone does NOT keep it alive (WXT's dev build
+ * masks this with its own 5s keepalive). Sending a tiny port message every
+ * 20s resets that idle timer on the receiving side (`DispatchOnMessage` →
+ * `IncrementLazyKeepaliveCount` → `AddKeepAlive`). Each message only holds
+ * that keepalive briefly (released once its delivery completes), so it never
+ * comes close to Chrome's separate 5-minute limit on a single outstanding
+ * external request.
+ *
+ * Reference-counted per port because page translation runs several requests
+ * concurrently over ONE port: the interval runs while at least one holder is
+ * active and is cleared once all of them release (so idle workers can still
+ * shut down).
+ */
+const PORT_KEEPALIVE_INTERVAL_MS = 20_000;
+
+const portKeepalives = new WeakMap<
+  Browser.runtime.Port,
+  { count: number; timer: ReturnType<typeof setInterval> }
+>();
+
+function keepPortAlive(port: Browser.runtime.Port): () => void {
+  let entry = portKeepalives.get(port);
+  if (!entry) {
+    const timer = setInterval(() => {
+      try {
+        port.postMessage({ type: 'ping' });
+      } catch {
+        /* port already disconnected — onDisconnect aborts the work */
+      }
+    }, PORT_KEEPALIVE_INTERVAL_MS);
+    entry = { count: 0, timer };
+    portKeepalives.set(port, entry);
+  }
+  entry.count += 1;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = portKeepalives.get(port);
+    if (!current) return;
+    current.count -= 1;
+    if (current.count <= 0) {
+      clearInterval(current.timer);
+      portKeepalives.delete(port);
+    }
+  };
+}
+
+/**
  * Transcribe an audio file (one-shot — neither STT protocol streams here).
  * Two-level caching falls out of the pipeline shape: the transcript is cached
  * here under the `audio:` namespace, and the translation the side panel kicks
@@ -572,6 +628,7 @@ export function handleTranscribePort(port: Browser.runtime.Port): void {
     };
 
     port.onDisconnect.addListener(() => controller.abort());
+    const releaseKeepalive = keepPortAlive(port);
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
@@ -596,6 +653,7 @@ export function handleTranscribePort(port: Browser.runtime.Port): void {
       }
       // UI cancelled — stay silent
     } finally {
+      releaseKeepalive();
       clearTimeout(timer);
     }
   });
@@ -707,6 +765,7 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
     if (msg?.type !== 'start') return;
     const request = msg.payload as TranslateRequest;
 
+    let releaseKeepalive: (() => void) | null = null;
     try {
       const settings = await getSettings();
       const chain = buildProviderChain(settings);
@@ -720,6 +779,10 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
       const controller = new AbortController();
       options.signal = controller.signal;
       port.onDisconnect.addListener(() => controller.abort());
+      // Heartbeat until this handler exits (incl. `return`s and errors):
+      // covers settings/cache reads and the non-stream fallback's silent
+      // `fetch`, where no chunks flow over the port.
+      releaseKeepalive = keepPortAlive(port);
 
       let lastError = '';
 
@@ -829,6 +892,8 @@ export function handleTranslateStreamPort(port: Browser.runtime.Port): void {
       } catch {
         /* port already disconnected */
       }
+    } finally {
+      releaseKeepalive?.();
     }
   });
 }
@@ -858,6 +923,7 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
     if (msg?.type !== 'start') return;
     const request = msg.payload as TranslateImageRequest;
 
+    let releaseKeepalive: (() => void) | null = null;
     try {
       const settings = await getSettings();
       const chain = buildImageProviderChain(settings);
@@ -877,6 +943,7 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
       const controller = new AbortController();
       options.signal = controller.signal;
       port.onDisconnect.addListener(() => controller.abort());
+      releaseKeepalive = keepPortAlive(port);
 
       let lastError = '';
 
@@ -984,6 +1051,8 @@ export function handleTranslateImageStreamPort(port: Browser.runtime.Port): void
       } catch {
         /* port already disconnected */
       }
+    } finally {
+      releaseKeepalive?.();
     }
   });
 }

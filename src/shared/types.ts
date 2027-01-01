@@ -140,7 +140,9 @@ export const IMAGE_STREAM_PORT_NAME = 'translate-image-stream';
 /**
  * Messages exchanged on a streaming runtime Port (long-lived connection): the
  * UI sends `start` once, the background answers with any number of `chunk`
- * messages followed by exactly one `done` or `error`. Ports are needed because
+ * messages followed by exactly one `done` or `error`. `ping` is a keepalive
+ * heartbeat for silent windows (such as the non-stream fallback) so Chrome
+ * does not terminate the idle service worker. Ports are needed because
  * `runtime.sendMessage` can only return a single response and cannot carry a
  * stream.
  *
@@ -150,6 +152,7 @@ export const IMAGE_STREAM_PORT_NAME = 'translate-image-stream';
 export type StreamPortMessages<P> =
   | { type: 'start'; payload: P }
   | { type: 'chunk'; delta: string }
+  | { type: 'ping' }
   | { type: 'done'; result: TranslateResult }
   | { type: 'error'; error: string };
 
@@ -161,12 +164,15 @@ export type ImageStreamPortMessage = StreamPortMessages<TranslateImageRequest>;
  * `start`, answered by exactly one `done` or `error` — but it still travels
  * over a Port because that is the only cancellation channel: a port
  * disconnect aborts the upload, which `runtime.sendMessage` cannot do.
+ * `ping` heartbeats keep the service worker alive while the upload/inference
+ * runs silently (in production there is no dev-server keepalive).
  */
 export const TRANSCRIBE_PORT_NAME = 'transcribe-audio';
 
-/** Messages on the transcription port (one-shot, unlike the stream ports). */
+/** Messages on the transcription port (one-shot, plus keepalive `ping`). */
 export type TranscribePortMessage =
   | { type: 'start'; payload: TranscribeRequest }
+  | { type: 'ping' }
   | { type: 'done'; result: TranscribeResult }
   | { type: 'error'; error: string };
 
@@ -182,6 +188,7 @@ export const PAGE_TRANSLATE_PORT_NAME = 'page-translate';
 /** Request/response messages on the page-translation port, correlated by id. */
 export type PageTranslatePortMessage =
   | { type: 'translate'; id: number; payload: TranslateRequest }
+  | { type: 'ping' }
   | { type: 'result'; id: number; response: MessageResponse<TranslateResult> };
 
 export interface ProviderConfig {
